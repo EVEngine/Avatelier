@@ -1,0 +1,126 @@
+name: Release
+run-name: "${{ github.event_name == 'release' && 'Release' || inputs.publish && 'Retry' || 'Preview' }} ${{ github.event.release.tag_name || inputs.tag }}"
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
+      publish:
+        description: Retry publishing an existing pre-release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  resolve:
+    if: github.event.release.prerelease == true || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha=$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$TAG" --jq .sha)
+          if [[ "$PUBLISH" == true ]]; then
+            test "$(gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true
+            base=$(gh api "repos/$GH_REPO" --jq .default_branch)
+            test "$(gh api "repos/$GH_REPO/compare/$sha...$base" --jq .merge_base_commit.sha)" = "$sha"
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2025, target: windows-x64}
+          - {os: ubuntu-24.04, target: linux-x64}
+          - {os: macos-15, target: macos-arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Build and test standalone CLI
+        run: |
+          set -euo pipefail
+          for config in Debug Release; do
+            cmake -S source -B "build/$config" -DAVATELIER_WITH_EVENGINE=OFF -DCMAKE_BUILD_TYPE="$config" '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
+            cmake --build "build/$config" --config "$config" --parallel 3
+            ctest --test-dir "build/$config" -C "$config" --output-on-failure --no-tests=error
+          done
+      - name: Package and smoke-test extracted binaries
+        run: python3 .github/scripts/package.py "$TAG" "${{ matrix.target }}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cli-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+
+  finish:
+    needs: [resolve, package]
+    if: github.event_name == 'release' || inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: cli-*
+          merge-multiple: true
+          path: dist
+      - name: Verify assets and promote pre-release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+        run: |
+          set -euo pipefail
+          check_candidate() {
+            test "$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$TAG" --jq .sha)" = "$SHA"
+            test "$(gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true
+          }
+          check_candidate
+          prefix="Avatelier-${TAG#v}"
+          files=("$prefix-windows-x64.zip" "$prefix-linux-x64.tar.gz" "$prefix-macos-arm64.tar.gz")
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release upload "$TAG" "${files[@]}" SHA256SUMS.txt --clobber
+          gh release download "$TAG" --dir ../verify --pattern "$prefix-*" --pattern SHA256SUMS.txt
+          cmp SHA256SUMS.txt ../verify/SHA256SUMS.txt
+          (cd ../verify && sha256sum -c ../dist/SHA256SUMS.txt)
+          check_candidate
+          gh release edit "$TAG" --prerelease=false
