@@ -1,5 +1,6 @@
 #include "avatelier/mannequin.hpp"
 #include "avatelier/body.hpp"
+#include "bind_height.hpp"
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -19,20 +20,8 @@ Mannequin mannequin(Dimensions d, LegControls legs)
     range(d.hip_mm, 750, 1350);
     range(legs.thigh_scale, .85, 1.15);
     range(legs.shin_scale, .85, 1.15);
-    // Piecewise linear bind-space warp. Keep soles and shoulder girdle fixed.
-    const double ankle = .075, knee = .267, hip = .505, shoulder = .792;
-    const double newKnee = ankle + (knee - ankle) * legs.shin_scale;
-    const double newHip = newKnee + (hip - knee) * legs.thigh_scale;
     bool armSection = false;
-    auto height = [&](double y) {
-        if (armSection || (legs.thigh_scale == 1 && legs.shin_scale == 1) || y <= ankle || y >= shoulder)
-            return y;
-        if (y <= knee)
-            return ankle + (y - ankle) * legs.shin_scale;
-        if (y <= hip)
-            return newKnee + (y - knee) * legs.thigh_scale;
-        return newHip + (y - hip) * (shoulder - newHip) / (shoulder - hip);
-    };
+    auto height = [&](double y) { return armSection ? y : bind_height(y, legs); };
     Mannequin m;
     using Loop = Mannequin::Loop;
     constexpr unsigned n = Mannequin::sides;

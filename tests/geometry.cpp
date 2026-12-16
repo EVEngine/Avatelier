@@ -40,6 +40,34 @@ void verify(const AnatomyPart &p)
 int main()
 {
     auto neutral = anatomy_geometry({});
+    BodyRecipe broad;
+    broad.dimensions.hip_mm = 1100;
+    broad.dimensions.chest_mm = 1060;
+    auto other = anatomy_geometry(broad);
+    for (size_t i = 0; i < neutral.size(); i++)
+        if (neutral[i].tissue == Tissue::bone)
+            check(neutral[i].xyz == other[i].xyz);
+    auto rig = evaluate_body({}).skeleton;
+    for (auto side : {Side::left, Side::right})
+    {
+        for (double bend : {0., 45., 90., 120.})
+        {
+            auto path = knee_path(rig, side, bend);
+            auto knee = rig.at(side == Side::left ? "knee.L" : "knee.R").world_mm;
+            for (size_t j = 1; j + 1 < path.size(); j++)
+                check(std::hypot(path[j].y - knee.y, path[j].z - knee.z) >= 38.999);
+            check(path.back().y < knee.y || bend > 90);
+        }
+        auto rest = shoulder_frame(rig, side);
+        auto length = [](PointMm a, PointMm b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
+        for (double angle : {30., 90., 150.})
+        {
+            auto g = shoulder_frame(rig, side, angle);
+            check(g.glenoid.y > rest.glenoid.y);
+            check(std::abs(length(g.sternum, g.acromion) - length(rest.sternum, rest.acromion)) < 1e-6);
+            check(std::abs(length(g.glenoid, g.inferior) - length(rest.glenoid, rest.inferior)) < 1e-6);
+        }
+    }
     std::set<std::string> names;
     for (auto &p : neutral)
     {

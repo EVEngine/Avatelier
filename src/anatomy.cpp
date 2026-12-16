@@ -47,7 +47,9 @@ ArmSnapshot deform(Mannequin &m, const Mannequin::ArmRegion &region, const ArmCo
         m.xyz[3 * id + 1] += float(delta.y / 1000);
         m.xyz[3 * id + 2] += float(delta.z / 1000);
     };
-    const PointMm hand{distal.x - neutral_wrist.x, distal.y - neutral_wrist.y, 0};
+    const PointMm hand = c.upper_scale == 1 && c.forearm_scale == 1
+                             ? PointMm{}
+                             : PointMm{distal.x - neutral_wrist.x, distal.y - neutral_wrist.y, 0};
     move(region.hand_cap, hand);
     for (unsigned r = 0; r < region.shoulder; ++r)
     {
@@ -57,7 +59,7 @@ ArmSnapshot deform(Mannequin &m, const Mannequin::ArmRegion &region, const ArmCo
         {
             delta = {(c.upper_scale - 1) * (p.x - shoulder.x), (c.upper_scale - 1) * (p.y - shoulder.y), 0};
         }
-        else if (r >= region.wrist)
+        else if (r >= region.wrist && (c.upper_scale != 1 || c.forearm_scale != 1))
         {
             delta = {elbow.x - neutral_elbow.x + (c.forearm_scale - 1) * (p.x - neutral_elbow.x),
                      elbow.y - neutral_elbow.y + (c.forearm_scale - 1) * (p.y - neutral_elbow.y), 0};
@@ -91,14 +93,14 @@ ArmSnapshot deform(Mannequin &m, const Mannequin::ArmRegion &region, const ArmCo
             circumference_mm(m.xyz, forearm)};
 }
 } // namespace
-Skeleton resolve_skeleton(const BodyRecipe &, const Mannequin &);
+Skeleton resolve_skeleton(const BodyRecipe &);
 BodySnapshot evaluate_body(const BodyRecipe &recipe)
 {
     validate(recipe.left);
     validate(recipe.right);
     BodySnapshot out{};
     out.mesh = mannequin(recipe.dimensions, recipe.legs);
-    out.skeleton = resolve_skeleton(recipe, out.mesh);
+    out.skeleton = resolve_skeleton(recipe);
     out.left = deform(out.mesh, out.mesh.left_arm, recipe.left, out.skeleton, ".L");
     out.right = deform(out.mesh, out.mesh.right_arm, recipe.right, out.skeleton, ".R");
     return out;

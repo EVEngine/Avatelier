@@ -95,3 +95,12 @@ Add `--legs 1.10 1.05` for symmetric thigh and shin height ratios.
 Append `--skeleton` to emit a 25-joint JSON hierarchy in mm using the same
 recipe. OBJ remains in metres. See the user guide for parent indices and units.
 Use `--layer anatomy` for closed internal geometry proxies, or select `bones`, `muscles` or `tendons` separately.
+
+### Skinned character preview
+
+Use the continuous surface for mesh export. The original fitting mannequin remains the default. Chest, waist and hip targets constrain the final skin even when regional controls change.
+
+```sh
+avatelier_mannequin --surface > skin.obj
+avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb character.glb
+```

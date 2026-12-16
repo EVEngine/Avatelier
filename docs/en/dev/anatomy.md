@@ -20,6 +20,8 @@ BodyRecipe stores independent ArmControls per side. evaluate_body rebuilds from 
 
 fit_upper_arm locks all other inputs. On a match multiply the returned weight by 20 to set muscle_mm, then evaluate again before drafting sleeves.
 
-## Full body bind skeleton v1
+## Continuous character and bind skeleton
 
-A 25-node rest hierarchy now spans the entire proxy. Piecewise vertical remapping at ankle, knee, hip and shoulder precedes landmark extraction from the leg and torso loops. Arm chains drive their own sections. Skeleton::attachment supports segment fractions with transverse and depth offsets. Bind rotations are identity. The compile-checked EVEngine adapter populates AnimSkeleton in parent-first order and converts mm to metres. Continuous joints, inverse binds, weights and motion tests remain future work.
+The rig and fitting mesh share vertical mapping. Girth inputs cannot move joints. shoulder_frame preserves clavicle length and scapular shape. knee_path approximates extensor routing around a cylinder. The 150 and 120 degree limits are prototype domains. These dynamic landmarks do not animate the GLB.
+
+build_character joins and subdivides a cage, applies tissue fields and fat pads, then fits trunk girths. measure_girths slices 0.01 mm above chest, lumbar and pelvis anchors and excludes arm segments by trunk weight. The bind-only solver targets errors below 0.1 mm or throws on nonconvergence. The 25-joint GLB uses identity rest rotations and up to four weights per vertex. Proxy overlap is allowed. Tissue contact and volume conservation are unsolved.

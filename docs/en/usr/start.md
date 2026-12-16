@@ -50,6 +50,15 @@ The skeleton option emits JSON for 25 joints instead of OBJ. Parent indices are 
 ./build/core/avatelier_mannequin --left-arm 1.15 1.05 16 4 6 --layer anatomy > anatomy.obj
 ```
 
-Select bones (22 proxies), muscles (two upper arm flexors), tendons (two elbow tendons) or anatomy (all three). Omit --layer for the fitting surface. Do not combine it with --skeleton. OBJ objects identify individual parts and groups identify tissue layers. Use identical parameters to overlay the separate metre-scale exports.
+Select bones (40 proxies), muscles (42 proxies), tendons (8 tendon or ligament proxies) or anatomy (all three). Omit --layer for the fitting surface. Do not combine it with --skeleton. OBJ objects identify individual parts and groups identify tissue layers. Use identical parameters to overlay the separate metre-scale exports.
 
 Each proxy is independently closed. Components may overlap. The ribcage and pelvis are envelopes. Forearms and shins each use one bone proxy. There is no tissue containment guarantee or medical validation.
+
+## Continuous skinned character
+
+Use --surface for a unified OBJ or --glb for a 25-joint skin with inverse bind matrices. Muscle multipliers (0.5–1.6) use the anatomy object names. Fat offsets (0–25 mm) redistribute volume while retaining target trunk girths.
+
+```sh
+avatelier_mannequin --surface > skin.obj
+avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb character.glb
+```

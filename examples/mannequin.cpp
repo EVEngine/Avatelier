@@ -1,5 +1,6 @@
-#include "avatelier/geometry.hpp"
+#include "avatelier/character.hpp"
 #include <charconv>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
@@ -8,7 +9,8 @@ int main(int argc, char **argv)
 {
     avatelier::BodyRecipe recipe;
     auto &d = recipe.dimensions;
-    bool dump = false;
+    bool dump = false, surface = false;
+    std::string glb;
     std::string_view layer;
     int i = 1;
     auto read = [&](double &value) {
@@ -27,6 +29,25 @@ int main(int argc, char **argv)
     while (i < argc)
     {
         std::string_view flag(argv[i++]);
+        if (flag == "--surface")
+        {
+            surface = true;
+            continue;
+        }
+        if (flag == "--glb" && i < argc)
+        {
+            glb = argv[i++];
+            continue;
+        }
+        if ((flag == "--muscle" || flag == "--fat") && i < argc)
+        {
+            std::string key = argv[i++];
+            double value;
+            if (!read(value))
+                return 2;
+            (flag == "--muscle" ? recipe.muscles : recipe.fat)[key] = value;
+            continue;
+        }
         if (flag == "--layer")
         {
             if (i >= argc)
@@ -51,7 +72,8 @@ int main(int argc, char **argv)
         {
             std::cerr << "usage: avatelier_mannequin [height shoulder chest waist hip] [--left-arm upperScale "
                          "forearmScale muscleMM tendonMM fatMM] [--right-arm ...] [--legs thighScale shinScale] "
-                         "[--skeleton | --layer bones|muscles|tendons|anatomy]\n";
+                         "[--muscle name scale] [--fat region mm] [--surface | --glb file | --skeleton | --layer "
+                         "bones|muscles|tendons|anatomy]\n";
             return 2;
         }
         auto &c = flag == "--left-arm" ? recipe.left : recipe.right;
@@ -61,6 +83,32 @@ int main(int argc, char **argv)
     }
     try
     {
+        if (int(surface) + int(!glb.empty()) + int(dump) + int(!layer.empty()) > 1)
+            return 2;
+        if (surface || !glb.empty())
+        {
+            const auto m = avatelier::build_character(recipe);
+            if (!glb.empty())
+            {
+                std::ofstream file(glb, std::ios::binary);
+                if (!file)
+                {
+                    std::cerr << "cannot open GLB output\n";
+                    return 1;
+                }
+                avatelier::write_glb(m, file);
+                file.close();
+                return file ? 0 : 1;
+            }
+            std::cout << std::setprecision(9);
+            for (auto p : m.positions)
+                std::cout << "v " << p[0] << " " << p[1] << " " << p[2] << "\n";
+            for (auto t : m.triangles)
+                std::cout << "f " << t[0] + 1 << " " << t[1] + 1 << " " << t[2] + 1 << "\n";
+            return std::cout ? 0 : 1;
+        }
+        if (!recipe.fat.empty() || (!recipe.muscles.empty() && layer.empty()))
+            return 2;
         if (!layer.empty())
         {
             if (dump)
@@ -116,5 +164,10 @@ int main(int argc, char **argv)
     {
         std::cerr << e.what() << "\n";
         return 2;
+    }
+    catch (const std::exception &e)
+    {
+        std::cerr << e.what() << "\n";
+        return 1;
     }
 }

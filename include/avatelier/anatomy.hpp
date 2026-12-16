@@ -1,6 +1,7 @@
 #pragma once
 #include "avatelier/body.hpp"
 #include "avatelier/mannequin.hpp"
+#include <map>
 
 namespace avatelier
 {
@@ -17,6 +18,10 @@ struct BodyRecipe
     Dimensions dimensions{};
     ArmControls left{}, right{};
     LegControls legs{};
+    /// Per-part girth multipliers, e.g. quadriceps.L. Valid range 0.5 to 1.6.
+    std::map<std::string, double> muscles;
+    /// Regional additional subcutaneous thickness in mm. Valid range 0 to 25.
+    std::map<std::string, double> fat;
 };
 /// Bind-space landmarks in mm and index loops into the owning snapshot.
 struct ArmSnapshot

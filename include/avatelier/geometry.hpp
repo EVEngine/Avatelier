@@ -16,6 +16,14 @@ struct AnatomyPart
     std::vector<float> xyz;
     std::vector<std::array<std::uint32_t, 3>> triangles;
 };
+/// Independent authoring landmarks, in mm. Angles in degrees.
+struct Girdle
+{
+    PointMm sternum, acromion, glenoid, medial, inferior, coracoid;
+};
+Girdle shoulder_frame(const Skeleton &rig, Side side, double elevation_deg = 0);
+/// Quadriceps to tibial tuberosity via the patella. Frontal +Z, flexion in degrees.
+std::vector<PointMm> knee_path(const Skeleton &rig, Side side, double flexion_deg = 0);
 /// Optional modelling proxies. Does not replace the fitting surface or skin it.
 std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe);
 } // namespace avatelier
