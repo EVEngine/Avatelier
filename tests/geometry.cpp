@@ -74,7 +74,46 @@ int main()
         check(names.insert(p.name).second);
         verify(p);
     }
-    check(names.contains("skull") && names.contains("pelvis") && names.contains("ribcage"));
+    check(names.contains("skull") && names.contains("sacrum") && names.contains("sternum"));
+    auto part = [&](std::string key) -> const AnatomyPart & {
+        for (auto &p : neutral)
+            if (p.name == key)
+                return p;
+        throw std::runtime_error("missing " + key);
+    };
+    for (int i = 1; i <= 12; ++i)
+    {
+        auto id = std::to_string(i);
+        check(names.contains("T" + id));
+        auto &l = part("rib" + id + ".L").xyz;
+        auto &r = part("rib" + id + ".R").xyz;
+        check(std::abs(l[0] + r[0]) < 1e-6 && l[1] == r[1] && l[2] == r[2]);
+        if (i > 1)
+            check(l[1] < part("rib" + std::to_string(i - 1) + ".L").xyz[1]);
+        for (auto tag : {".L", ".R"})
+        {
+            auto &rib = part("rib" + id + tag).xyz;
+            auto key = "cartilage" + id + tag;
+            check(names.contains(key) == (i <= 10));
+            if (i <= 10)
+            {
+                auto &cart = part(key).xyz;
+                for (int k = 0; k < 3; k++)
+                    check(cart[k] == rib[rib.size() - 3 + k]);
+                if (i >= 8)
+                {
+                    auto &prior = part("cartilage" + std::to_string(i - 1) + tag).xyz;
+                    // The middle section is centered at the next attachment.
+                    for (int k = 0; k < 3; k++)
+                        check(std::abs(cart[cart.size() - 3 + k] - (prior[51 + k] + prior[75 + k]) * .5) < 1e-6);
+                }
+            }
+        }
+    }
+    for (auto key : {"ilium", "ischium", "pubis", "inferior_ramus", "acetabulum", "scapula", "glenoid",
+                     "scapular_spine", "acromion", "coracoid"})
+        for (auto tag : {".L", ".R"})
+            check(names.contains(std::string(key) + tag));
     BodyRecipe r;
     r.left.muscle_mm = 15;
     auto muscle = anatomy_geometry(r);

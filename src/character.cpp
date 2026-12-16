@@ -1,4 +1,5 @@
 #include "avatelier/character.hpp"
+#include "axial.hpp"
 #include "relief.hpp"
 #include <algorithm>
 #include <cmath>
@@ -331,7 +332,10 @@ void Cage::finish(const BodyRecipe &recipe)
     auto n = normals();
     // Fit the exterior to a compact implicit field sampled from actual loft rings.
     std::vector<Kernel> kernels;
-    for (const auto &part : anatomy_geometry(recipe))
+    auto fieldParts = anatomy_geometry(recipe);
+    for (auto &e : detail::skin_envelopes(out.skeleton))
+        fieldParts.push_back(std::move(e));
+    for (const auto &part : fieldParts)
     {
         if (part.tissue == Tissue::bone && part.name != "ribcage" && part.name != "pelvis" && part.name != "skull")
             continue;

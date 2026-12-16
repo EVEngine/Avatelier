@@ -2,10 +2,19 @@
 const { createCanvas } = require("@napi-rs/canvas"),
   fs = require("node:fs");
 const [file, mode, out, zoom = "2"] = process.argv.slice(2);
+const details = {
+  thorax:
+    /^(rib|cartilage|T\d|spinous|sternum|xiphoid|manubrium|thoracolumbar)/,
+  pelvis: /^(ilium|sacrum|ischium|pubis|inferior_ramus|acetabulum)/,
+  scapula: /^(scapula|acromion|glenoid|coracoid|clavicle|humeral_head)/,
+};
+const detail = Object.hasOwn(details, mode);
 const heat = mode === "fat",
-  bone = mode === "bones";
-if (!["muscles", "bones", "fat"].includes(mode) || !out)
-  throw Error("input.obj muscles|bones|fat outputPrefix [scale]");
+  bone = mode === "bones" || detail;
+if ((!detail && !["muscles", "bones", "fat"].includes(mode)) || !out)
+  throw Error(
+    "input.obj muscles|bones|fat|thorax|pelvis|scapula outputPrefix [scale]",
+  );
 const scale = +zoom,
   cv = createCanvas(1520 * scale, 850 * scale),
   c = cv.getContext("2d");
@@ -43,6 +52,12 @@ const swatches =
   "ff745e 65cddd f9c64a 8dd98f bf91ee 39d1ae f698c9 75a2fc e59244 d0ec5d e65486 49a6cb af88fe 5fe9da efad96 c8ae62 81bb7c fe8758 a1c4fa db86bc e2e4a7 e88661 6ecf93 c7a3d9"
     .split(" ")
     .map(rgb);
+const families = {
+  rib1: "rib 1-12",
+  cartilage1: "cartilage 1-10",
+  T1: "T1-12",
+  spinous1: "spinous 1-12",
+};
 let name,
   group,
   active = heat;
@@ -56,12 +71,44 @@ for (const row of lines) {
   if (type === "o") name = args[0];
   if (type === "g") {
     group = args[0];
-    active = group === mode;
+    active = detail
+      ? group === "bones" &&
+        details[mode].test(name) &&
+        (mode !== "scapula" || name.endsWith(".L"))
+      : group === mode;
     if (active) {
       let key = name.replace(/\.[LR]$/, "");
+      if (bone)
+        key = key.replace(
+          /^(T|spinous|rib|cartilage)\d+$/,
+          (_, prefix) => prefix + "1",
+        );
       if (!names.includes(key)) names.push(key);
       let id = names.indexOf(key),
-        color = swatches[id % swatches.length];
+        color = [...swatches[id % swatches.length]];
+      if (bone) {
+        const tissue = {
+          rib1: "e5cfaa",
+          cartilage1: "5bc8c6",
+          T1: "af9ddd",
+          spinous1: "a584cc",
+          sternum: "e88859",
+          manubrium: "f59167",
+          xiphoid: "f7b964",
+          sacrum: "f28566",
+          ilium: "63c8d0",
+          ischium: "f3c16a",
+          pubis: "a0db90",
+          acetabulum: "b5a1ee",
+          scapula: "f698a0",
+          clavicle: "6ce6cb",
+          scapular_spine: "6bb5eb",
+          glenoid: "78c997",
+          acromion: "f7be61",
+          coracoid: "c387fa",
+        };
+        if (tissue[key]) color = rgb(tissue[key]);
+      }
       if (name.endsWith(".R"))
         color = color.map((x, i) => Math.round(x * 0.69 + [48, 20, 72][i]));
       palette.set(name, color);
@@ -101,13 +148,15 @@ function render(vp, angle, twist, cx, cy = 374, sz = 328, ox = 0, oy = 0.875) {
     Z = new Float32Array(w * h).fill(-99);
   let C = Math.cos(angle),
     S = Math.sin(angle);
+  const ct = Math.cos(twist),
+    st = Math.sin(twist);
   let ps = verts.map(([x, y, z, u, v, q]) => [
     (x * C + z * S - ox) * sz * 2 * scale + w / 2,
-    h / 2 - (y - oy) * sz * 2 * scale,
-    z * C - x * S,
+    h / 2 - ((y - oy) * ct - (z * C - x * S) * st) * sz * 2 * scale,
+    (z * C - x * S) * ct + (y - oy) * st,
     u * C + q * S,
-    v,
-    q * C - u * S,
+    v * ct - (q * C - u * S) * st,
+    (q * C - u * S) * ct + v * st,
   ]);
   for (let i = 0; i < indices.length; i += 3) {
     let a = ps[indices[i]],
@@ -181,11 +230,56 @@ text(
   15,
   "#92a9bc",
 );
-for (let [i, a] of [0, Math.PI / 2, Math.PI].entries()) {
-  const cx = [208, 579, 950][i];
-  render(410, a, 0, cx, 438, 339, 0, 0.875);
-  text(["FRONT", "PROFILE", "BACK"][i], cx - 25, 786, 15);
-}
+if (detail) {
+  let lo = Infinity,
+    hi = -Infinity,
+    radius = 0;
+  for (const index of indices) {
+    const [x, y, z] = verts[index];
+    lo = Math.min(lo, y);
+    hi = Math.max(hi, y);
+    radius = Math.max(radius, Math.hypot(x, z));
+  }
+  const zoom = Math.min(540 / (hi - lo), 228 / radius);
+  const pelvis = mode === "pelvis",
+    scapula = mode === "scapula";
+  for (let [i, a] of [
+    0,
+    scapula ? 2.3 : pelvis ? 0 : Math.PI / 2,
+    Math.PI,
+  ].entries()) {
+    let cx = 255 + 505 * i;
+    let left = Infinity,
+      right = -Infinity;
+    for (let j of indices) {
+      let x = verts[j][0] * Math.cos(a) + verts[j][2] * Math.sin(a);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+    render(
+      502,
+      a,
+      i === 1 && pelvis ? 1.15 : 0,
+      cx,
+      428,
+      scapula ? Math.min(515 / (hi - lo), 435 / (right - left)) : zoom,
+      (left + right) / 2,
+      (lo + hi) / 2,
+    );
+    text(
+      ["FRONT", pelvis ? "INLET" : scapula ? "OBLIQUE" : "PROFILE", "BACK"][i],
+      cx - 33,
+      770,
+      16,
+    );
+  }
+  text(scapula ? "LEFT SCAPULA + SHOULDER" : mode.toUpperCase(), 42, 95, 20);
+} else
+  for (let [i, a] of [0, Math.PI / 2, Math.PI].entries()) {
+    const cx = [208, 579, 950][i];
+    render(410, a, 0, cx, 438, 339, 0, 0.875);
+    text(["FRONT", "PROFILE", "BACK"][i], cx - 25, 786, 15);
+  }
 if (heat) {
   text("Layer gain  /  mm", 1184, 169, 21);
   for (let j = 0; j <= 300; j++) {
@@ -196,17 +290,17 @@ if (heat) {
   }
   text("Peak   " + Math.max(...values).toFixed(1) + " mm", 1184, 619, 19);
   text("Before clearance and girth fitting", 1184, 662, 15, "#92a9bc");
-} else {
+} else if (!detail) {
   text("ID        L       R       OBJECT", 1170, 102, 14, "#92a9bc");
   names.forEach((key, i) => {
-    let y = 128 + i * 28;
+    let y = 128 + i * Math.min(28, 680 / names.length);
     text(String(i + 1).padStart(2, "0"), 1170, y, 14, "#92a9bc");
     for (let [j, s] of [".L", ".R"].entries()) {
       let color = palette.get(key + s) || palette.get(key);
       c.fillStyle = "rgb(" + color.join(",") + ")";
       c.fillRect(1212 + 34 * j, y - 14, 25, 15);
     }
-    text(key, 1293, y, 16);
+    text(families[key] || key, 1293, y, 16);
   });
 }
 text(

@@ -50,9 +50,9 @@ The skeleton option emits JSON for 25 joints instead of OBJ. Parent indices are 
 ./build/core/avatelier_mannequin --left-arm 1.15 1.05 16 4 6 --layer anatomy > anatomy.obj
 ```
 
-Select bones (40 proxies), muscles (42 proxies), tendons (8 tendon or ligament proxies) or anatomy (all three). Omit --layer for the fitting surface. Do not combine it with --skeleton. OBJ objects identify individual parts and groups identify tissue layers. Use identical parameters to overlay the separate metre-scale exports.
+Select bones (127 bone and cartilage proxies), muscles (42 proxies), tendons (8 tendon or ligament proxies) or anatomy (all three). Omit --layer for the fitting surface. Do not combine it with --skeleton. OBJ objects identify individual parts and groups identify tissue layers. Use identical parameters to overlay the separate metre-scale exports.
 
-Each proxy is independently closed. Components may overlap. The ribcage and pelvis are envelopes. Forearms and shins each use one bone proxy. There is no tissue containment guarantee or medical validation.
+Each proxy is independently closed. Components may overlap. The detailed thorax, pelvic ring and shoulder girdle are independent of smooth torso envelopes used by the skin. Forearms and shins have paired bones. For close-ups replace bones with thorax, pelvis or scapula (left shoulder) in the atlas command and omit the optional JSON argument. There is no tissue containment guarantee or medical validation.
 
 ## Continuous skinned character
 

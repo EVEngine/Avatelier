@@ -44,7 +44,7 @@ if(BUILD_TESTING)
     set_tests_properties(skeleton_json PROPERTIES PASS_REGULAR_EXPRESSION "toe.R")
 endif()
 
-target_sources(avatelier_body PRIVATE src/geometry.cpp)
+target_sources(avatelier_body PRIVATE src/geometry.cpp src/axial.cpp)
 if(BUILD_TESTING)
     add_executable(geometry_tests tests/geometry.cpp)
     target_link_libraries(geometry_tests PRIVATE avatelier_body)

@@ -1,4 +1,5 @@
 #include "avatelier/geometry.hpp"
+#include "axial.hpp"
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -73,6 +74,22 @@ AnatomyPart loft(std::string name, Tissue tissue, PointMm a, PointMm b, double r
     return part;
 }
 } // namespace
+std::vector<AnatomyPart> detail::skin_envelopes(const Skeleton &rig)
+{
+    std::vector<AnatomyPart> parts;
+    auto pos = [&](const char *name) { return rig.at(name).world_mm; };
+    double scale = pos("crown").y / 1750.;
+    auto hip = pos("hip.L"), pelvis = pos("pelvis"), lumbar = pos("lumbar"), chest = pos("chest"),
+         upper = pos("upper_chest");
+    double p = scale, c = scale;
+    parts.push_back(loft("pelvis", Tissue::bone, {0, hip.y - 35 * scale, 0}, add(pelvis, sub(lumbar, pelvis), .63),
+                         142 * p, 90 * p,
+                         {{.06, .42, .48}, {.23, .76, .69}, {.43, .81, .81}, {.78, 1, 1}, {.95, .92, .85}}));
+    parts.push_back(
+        loft("ribcage", Tissue::bone, add(lumbar, sub(chest, lumbar), .26), upper, 140 * c, 95 * c,
+             {{.03, .64, .71}, {.14, .93, .9}, {.42, 1, 1}, {.72, .94, .91}, {.92, .68, .69}, {.98, .41, .45}}));
+    return parts;
+}
 Girdle shoulder_frame(const Skeleton &rig, Side side, double elevation_deg)
 {
     if (!(elevation_deg >= 0 && elevation_deg <= 150))
@@ -90,7 +107,7 @@ Girdle shoulder_frame(const Skeleton &rig, Side side, double elevation_deg)
     double t = elevation_deg > 20 ? (elevation_deg - 20) / 130 : 0;
     auto ac = add(sc, rotate(sub(rest, sc), 17 * t));
     auto blade = [&](double x, double y, double z) { return add(ac, rotate({sign * x * k, y * k, z * k}, 44 * t)); };
-    return {sc, ac, blade(11, -20, 18), blade(-102, -28, -70), blade(-78, -144, -59), blade(-25, -14, 47)};
+    return {sc, ac, blade(11, -20, 18), blade(-115, -28, -64), blade(-101, -155, -71), blade(-25, -14, 47)};
 }
 std::vector<PointMm> knee_path(const Skeleton &rig, Side side, double flexion_deg)
 {
@@ -139,22 +156,14 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
                           {.69, .96, .96},
                           {.86, .76, .76},
                           {.96, .44, .44}}));
-    auto hip = pos("hip.L"), pelvis = pos("pelvis"), lumbar = pos("lumbar"), chest = pos("chest"),
-         upper = pos("upper_chest");
-    double p = scale, c = scale;
-    parts.push_back(loft("pelvis", Tissue::bone, {0, hip.y - 35 * scale, 0}, add(pelvis, sub(lumbar, pelvis), .63),
-                         142 * p, 90 * p,
-                         {{.06, .42, .48}, {.23, .76, .69}, {.43, .81, .81}, {.78, 1, 1}, {.95, .92, .85}}));
-    parts.push_back(
-        loft("ribcage", Tissue::bone, add(lumbar, sub(chest, lumbar), .26), upper, 140 * c, 95 * c,
-             {{.03, .64, .71}, {.14, .93, .9}, {.42, 1, 1}, {.72, .94, .91}, {.92, .68, .69}, {.98, .41, .45}}));
+    auto pelvis = pos("pelvis"), lumbar = pos("lumbar"), upper = pos("upper_chest");
+    detail::axial_bones(parts, s);
     pelvis.z = -56 * scale;
     lumbar.z = -35 * scale;
-    chest.z = -72 * scale;
+
     upper.z = -51 * scale;
     bone("lumbar", pelvis, lumbar, 21);
-    bone("thoracic.lower", lumbar, chest, 19);
-    bone("thoracic.upper", chest, upper, 18);
+
     bone("neck.lower", upper, pos("neck"), 16);
     bone("neck.upper", pos("neck"), skull, 16);
     pelvis = pos("pelvis");
@@ -170,17 +179,31 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
             return PointMm{a.x + (left ? 1 : -1) * x * scale, a.y + y * scale, a.z + z * scale};
         };
         auto g = shoulder_frame(s, left ? Side::left : Side::right);
-        bone("clavicle" + suffix, g.sternum, g.acromion, 10);
-        bone("scapula" + suffix, add(g.medial, sub(g.acromion, g.medial), .5), g.inferior, 49, .18);
-        bone("scapular_spine" + suffix, g.medial, g.acromion, 10);
-        bone("coracoid" + suffix, g.acromion, g.coracoid, 9);
+        auto head = [&](std::string key, PointMm center, double radius) {
+            double r = radius * scale;
+            parts.push_back(loft(key + suffix, Tissue::bone, add(center, {0, 1, 0}, r), add(center, {0, -1, 0}, r), r,
+                                 r,
+                                 {{.025, .312, .312},
+                                  {.095, .587, .587},
+                                  {.206, .809, .809},
+                                  {.345, .951, .951},
+                                  {.5, 1, 1},
+                                  {.655, .951, .951},
+                                  {.794, .809, .809},
+                                  {.905, .587, .587},
+                                  {.975, .312, .312}}));
+        };
+        head("humeral_head", g.glenoid, 20);
+        head("femoral_head", at("hip"), 21);
         bone("humerus" + suffix, g.glenoid, arm.elbow, 21);
         bone("radius" + suffix, offset(arm.elbow, 11, -6, 2), offset(arm.wrist, 12, 0, 0), 12);
         bone("ulna" + suffix, offset(arm.elbow, -10, 5, -12), offset(arm.wrist, -11, 0, 0), 11);
         bone("hand" + suffix, arm.wrist, at("hand"), 22, .55);
         auto path = knee_path(s, left ? Side::left : Side::right);
         auto knee = at("knee"), ankle = at("ankle"), heel = offset(ankle, 0, -96, -33), cap = path[5];
-        bone("femur" + suffix, at("hip"), knee, 29);
+        auto shaft = offset(at("hip"), 32, -36, 0);
+        bone("femoral_neck" + suffix, at("hip"), shaft, 17);
+        bone("femur" + suffix, shaft, knee, 29);
         bone("tibia" + suffix, knee, ankle, 22);
         bone("fibula" + suffix, offset(knee, 28, -28, -5), offset(ankle, 24, -14, 0), 9);
         bone("patella" + suffix, offset(cap, 0, 21, 0), offset(cap, 0, -21, 0), 18, .55);
@@ -188,7 +211,7 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
         auto arch = offset(ankle, -12, -65, 43);
         bone("midfoot" + suffix, heel, arch, 22);
         bone("forefoot" + suffix, arch, at("toe"), 29, .48);
-        bone("ilium" + suffix, at("hip"), offset(pelvis, 112, 62, 0), 32, 1.65);
+
         auto cord = [&](std::string key, PointMm a, PointMm b, double r) {
             parts.push_back(loft(key + suffix, Tissue::tendon, a, b, r * scale, r * .55 * scale,
                                  {{.04, .9, 1}, {.5, 1, 1}, {.96, .9, 1}}));
@@ -209,7 +232,7 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
         auto thigh = [&](double t, double z) { return s.attachment("knee" + suffix, t, 0, z * scale); };
         auto calf = [&](double t, double z) { return s.attachment("ankle" + suffix, t, 0, z * scale); };
         auto mid = [&](double t, double x, double z) { return offset(add(pelvis, sub(upper, pelvis), t), x, 0, z); };
-        muscle("pectoralis", mid(.68, 9, 81 * c / scale), offset(arm.shoulder, -22, -58, 54), 62, 24);
+        muscle("pectoralis", mid(.68, 9, 81), offset(arm.shoulder, -22, -58, 54), 62, 24);
         muscle("trapezius", offset(pos("neck"), 14, 0, -37), mid(.48, 55, -73), 44, 20);
         muscle("latissimus", mid(.79, 110, -59), mid(.17, 64, -66), 45, 23);
         muscle("rectus", mid(.58, 34, 91), mid(.04, 32, 81), 32, 17);
