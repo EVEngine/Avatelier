@@ -6,7 +6,7 @@
 
 namespace avatelier
 {
-Mannequin mannequin(Dimensions d)
+Mannequin mannequin(Dimensions d, LegControls legs)
 {
     auto range = [](double x, double low, double high) {
         if (!(x >= low && x <= high))
@@ -17,6 +17,22 @@ Mannequin mannequin(Dimensions d)
     range(d.chest_mm, 700, 1300);
     range(d.waist_mm, 550, 1250);
     range(d.hip_mm, 750, 1350);
+    range(legs.thigh_scale, .85, 1.15);
+    range(legs.shin_scale, .85, 1.15);
+    // Piecewise linear bind-space warp. Keep soles and shoulder girdle fixed.
+    const double ankle = .075, knee = .267, hip = .505, shoulder = .792;
+    const double newKnee = ankle + (knee - ankle) * legs.shin_scale;
+    const double newHip = newKnee + (hip - knee) * legs.thigh_scale;
+    bool armSection = false;
+    auto height = [&](double y) {
+        if (armSection || (legs.thigh_scale == 1 && legs.shin_scale == 1) || y <= ankle || y >= shoulder)
+            return y;
+        if (y <= knee)
+            return ankle + (y - ankle) * legs.shin_scale;
+        if (y <= hip)
+            return newKnee + (y - knee) * legs.thigh_scale;
+        return newHip + (y - hip) * (shoulder - newHip) / (shoulder - hip);
+    };
     Mannequin m;
     using Loop = Mannequin::Loop;
     constexpr unsigned n = Mannequin::sides;
@@ -30,7 +46,7 @@ Mannequin mannequin(Dimensions d)
     Loop prev{};
     bool start = true;
     auto cap = [&](double x, double y, double z, bool top) {
-        auto c = point(x, h * y, z);
+        auto c = point(x, h * height(y), z);
         for (unsigned i = 0; i < n; i++)
         {
             auto a = prev[i], b = prev[(i + 1) % n];
@@ -48,7 +64,7 @@ Mannequin mannequin(Dimensions d)
         for (unsigned i = 0; i < n; i++)
         {
             double angle = 2 * std::numbers::pi * i / n;
-            row[i] = point(x + rx * std::cos(angle), h * y, z + rz * std::sin(angle));
+            row[i] = point(x + rx * std::cos(angle), h * height(y), z + rz * std::sin(angle));
         }
         if (target > 0)
         {
@@ -98,22 +114,25 @@ Mannequin mannequin(Dimensions d)
     cap(0, 1, 0, true);
     for (double side : {-1., 1.})
     {
+        armSection = false;
+        auto &limb = side > 0 ? m.left_leg : m.right_leg;
         double leg = side * 90 * p;
         auto lower = [&](double y, double r, double depth, double z = 0) {
-            section(y, r * p, depth * p, leg, z * scale);
+            return section(y, r * p, depth * p, leg, z * scale);
         };
         lower(0, 47, 121, 60);
-        lower(.026, 51, 130, 60);
+        limb.foot = lower(.026, 51, 130, 60);
         lower(.05, 36, 65, 12);
-        lower(.075, 32, 40);
+        limb.ankle = lower(.075, 32, 40);
         lower(.16, 54, 63, -10);
         lower(.215, 60, 65, -8);
-        lower(.267, 52, 57, 6);
+        limb.knee = lower(.267, 52, 57, 6);
         lower(.295, 59, 63, 6);
         lower(.39, 79, 88);
         lower(.465, 86, 98);
-        lower(.505, 73, 77);
+        limb.hip = lower(.505, 73, 77);
         cap(leg, .505, 0, true);
+        armSection = true;
         auto &region = side > 0 ? m.left_arm : m.right_arm;
         unsigned row = 0;
         auto arm = [&](double y, double offset, double r, double depth) {

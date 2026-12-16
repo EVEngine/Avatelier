@@ -1,4 +1,5 @@
 #pragma once
+#include "avatelier/skeleton.hpp"
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -25,7 +26,12 @@ struct Mannequin
         std::uint32_t hand_cap{};
     };
     ArmRegion left_arm{}, right_arm{};
+    struct LegRegion
+    {
+        Loop hip, knee, ankle, foot;
+    };
+    LegRegion left_leg{}, right_leg{};
 };
 /// Procedural fitting proxy v1. Y up, +Z forward, metres. Six overlapping shells.
-Mannequin mannequin(Dimensions dimensions = {});
+Mannequin mannequin(Dimensions dimensions = {}, LegControls legs = {});
 } // namespace avatelier

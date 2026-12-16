@@ -36,3 +36,13 @@ OBJ 以米为单位，Y 轴朝上，正 Z 朝前。导入后默认身高应为 1
 ```
 
 基础五项尺寸可省略，或写在选项之前。左右分别用 --left-arm 和 --right-arm。每组依次指定上臂倍率、前臂倍率（均为 0.75–1.25），以及肌腹（0–20）、肘部筋腱（0–6）、脂肪（0–15）的外形增量，单位毫米。默认倍率 1，增量 0。
+
+## 全身绑定姿态
+
+```powershell
+./build/core/Release/avatelier_mannequin --legs 1.10 1.05 > long-legs.obj
+./build/core/Release/avatelier_mannequin --legs 1.10 1.05 --skeleton > skeleton.json
+```
+
+--legs 的两项分别控制双侧大腿、小腿的纵向跨度，范围均为 0.85–1.15。固定踝高、肩高和总身高，躯干相应缩放。
+--skeleton 将标准输出切换为 25 个关节的 JSON。父索引从 0 开始，根节点 pelvis 的父索引为 −1。local 是相对父节点的平移，world 是模型空间位置，单位毫米。OBJ 单位为米，两者对齐时需换算。左右分别以 .L 和 .R 结尾。当前不含蒙皮权重。

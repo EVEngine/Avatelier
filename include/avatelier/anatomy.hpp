@@ -16,10 +16,7 @@ struct BodyRecipe
 {
     Dimensions dimensions{};
     ArmControls left{}, right{};
-};
-struct PointMm
-{
-    double x, y, z;
+    LegControls legs{};
 };
 /// Bind-space landmarks in mm and index loops into the owning snapshot.
 struct ArmSnapshot
@@ -33,6 +30,7 @@ struct ArmSnapshot
 struct BodySnapshot
 {
     Mannequin mesh;
+    Skeleton skeleton;
     ArmSnapshot left, right;
 };
 /// Build from neutral coordinates every time. Throws invalid_argument on invalid inputs.

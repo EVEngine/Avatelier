@@ -8,6 +8,7 @@ int main(int argc, char **argv)
 {
     avatelier::BodyRecipe recipe;
     auto &d = recipe.dimensions;
+    bool dump = false;
     int i = 1;
     auto read = [&](double &value) {
         if (i >= argc)
@@ -25,10 +26,22 @@ int main(int argc, char **argv)
     while (i < argc)
     {
         std::string_view flag(argv[i++]);
+        if (flag == "--skeleton")
+        {
+            dump = true;
+            continue;
+        }
+        if (flag == "--legs")
+        {
+            if (!read(recipe.legs.thigh_scale) || !read(recipe.legs.shin_scale))
+                return 2;
+            continue;
+        }
         if (flag != "--left-arm" && flag != "--right-arm")
         {
             std::cerr << "usage: avatelier_mannequin [height shoulder chest waist hip] [--left-arm upperScale "
-                         "forearmScale muscleMM tendonMM fatMM] [--right-arm ...]\n";
+                         "forearmScale muscleMM tendonMM fatMM] [--right-arm ...] [--legs thighScale shinScale] "
+                         "[--skeleton]\n";
             return 2;
         }
         auto &c = flag == "--left-arm" ? recipe.left : recipe.right;
@@ -38,7 +51,28 @@ int main(int argc, char **argv)
     }
     try
     {
-        auto m = avatelier::evaluate_body(recipe).mesh;
+        auto snapshot = avatelier::evaluate_body(recipe);
+        if (dump)
+        {
+            auto point = [](avatelier::PointMm p) { std::cout << "[" << p.x << "," << p.y << "," << p.z << "]"; };
+            std::cout << std::setprecision(12)
+                      << "{\"schema\":1,\"unit\":\"mm\",\"up\":\"Y\",\"forward\":\"+Z\",\"joints\":[";
+            bool first = true;
+            for (const auto &j : snapshot.skeleton.joints)
+            {
+                if (!first)
+                    std::cout << ",";
+                first = false;
+                std::cout << "{\"name\":\"" << j.name << "\",\"parent\":" << j.parent << ",\"local\":";
+                point(j.local_mm);
+                std::cout << ",\"world\":";
+                point(j.world_mm);
+                std::cout << "}";
+            }
+            std::cout << "]}\n";
+            return std::cout ? 0 : 1;
+        }
+        const auto &m = snapshot.mesh;
         std::cout << std::setprecision(9) << "# Avatelier mannequin v1, metres, Y up\n";
         for (size_t i = 0; i < m.xyz.size(); i += 3)
             std::cout << "v " << m.xyz[i] << " " << m.xyz[i + 1] << " " << m.xyz[i + 2] << "\n";

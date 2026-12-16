@@ -8,10 +8,6 @@ namespace avatelier
 namespace
 {
 constexpr double max_muscle = 20;
-PointMm along(PointMm a, PointMm b, double t)
-{
-    return {a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z)};
-}
 void validate(const ArmControls &c)
 {
     auto range = [](double x, double lo, double hi, const char *label) {
@@ -35,17 +31,17 @@ PointMm center(const Mannequin &m, const Mannequin::Loop &ring)
     }
     return {p.x / ring.size(), p.y / ring.size(), p.z / ring.size()};
 }
-ArmSnapshot deform(Mannequin &m, const Mannequin::ArmRegion &region, const ArmControls &c)
+ArmSnapshot deform(Mannequin &m, const Mannequin::ArmRegion &region, const ArmControls &c, const Skeleton &rig,
+                   std::string suffix)
 {
     const auto &rows = region.rows;
     const auto shoulder = center(m, rows[region.shoulder]);
     const auto neutral_elbow = center(m, rows[region.elbow]);
     const auto neutral_wrist = center(m, rows[region.wrist]);
-    const auto elbow = along(shoulder, neutral_elbow, c.upper_scale);
-    const PointMm distal{elbow.x + c.forearm_scale * (neutral_wrist.x - neutral_elbow.x),
-                         elbow.y + c.forearm_scale * (neutral_wrist.y - neutral_elbow.y), 0};
-    const auto origin = along(shoulder, elbow, .12);
-    const auto insertion = along(elbow, distal, .18);
+    const auto elbow = rig.at("elbow" + suffix).world_mm;
+    const auto distal = rig.at("wrist" + suffix).world_mm;
+    const auto origin = rig.attachment("elbow" + suffix, .12);
+    const auto insertion = rig.attachment("wrist" + suffix, .18);
     auto move = [&](std::uint32_t id, PointMm delta) {
         m.xyz[3 * id] += float(delta.x / 1000);
         m.xyz[3 * id + 1] += float(delta.y / 1000);
@@ -95,14 +91,16 @@ ArmSnapshot deform(Mannequin &m, const Mannequin::ArmRegion &region, const ArmCo
             circumference_mm(m.xyz, forearm)};
 }
 } // namespace
+Skeleton resolve_skeleton(const BodyRecipe &, const Mannequin &);
 BodySnapshot evaluate_body(const BodyRecipe &recipe)
 {
     validate(recipe.left);
     validate(recipe.right);
     BodySnapshot out{};
-    out.mesh = mannequin(recipe.dimensions);
-    out.left = deform(out.mesh, out.mesh.left_arm, recipe.left);
-    out.right = deform(out.mesh, out.mesh.right_arm, recipe.right);
+    out.mesh = mannequin(recipe.dimensions, recipe.legs);
+    out.skeleton = resolve_skeleton(recipe, out.mesh);
+    out.left = deform(out.mesh, out.mesh.left_arm, recipe.left, out.skeleton, ".L");
+    out.right = deform(out.mesh, out.mesh.right_arm, recipe.right, out.skeleton, ".R");
     return out;
 }
 Fit fit_upper_arm(const BodyRecipe &recipe, Side side, double target, double tolerance)

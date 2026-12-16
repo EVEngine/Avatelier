@@ -139,9 +139,9 @@ offsets as semantic names. Changing ring layouts requires a new template ID.
 ### Next integration boundaries
 
 - Replace fixed XY section directions with bone-local frames for posing.
-- Add pelvis, knee and ankle chains with a foot contact constraint. Decide
+- The 25-joint bind hierarchy keeps the soles grounded. For asymmetrical legs decide
   whether height or leg length is locked before solving for trunk length.
 - Export named landmarks and measured loops to patterns. A sleeve must use
   the measured arm surface plus ease rather than inferred muscle values.
 - Keep EVEngine animation bind transforms and render handles in the adapter.
-  No rig, tissue simulation or continuous joint topology is produced yet.
+  No skinning, tissue simulation or continuous joint topology is produced yet.

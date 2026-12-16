@@ -19,3 +19,7 @@ The prototype is for game authoring and measurement tests. It has no medical val
 BodyRecipe stores independent ArmControls per side. evaluate_body rebuilds from neutral and returns an owned BodySnapshot containing mesh positions in metres, landmarks and circumferences in mm. Left is local +X. The shoulder stays fixed, the elbow moves with the upper arm, and the wrist inherits that motion before forearm scaling. Attachment points follow the segments. Radial offsets approximate muscle belly, elbow tendon and fat. There is no animation skeleton or separate tissue mesh.
 
 fit_upper_arm locks all other inputs. On a match multiply the returned weight by 20 to set muscle_mm, then evaluate again before drafting sleeves.
+
+## Full body bind skeleton v1
+
+A 25-node rest hierarchy now spans the entire proxy. Piecewise vertical remapping at ankle, knee, hip and shoulder precedes landmark extraction from the leg and torso loops. Arm chains drive their own sections. Skeleton::attachment supports segment fractions with transverse and depth offsets. Bind rotations are identity. The compile-checked EVEngine adapter populates AnimSkeleton in parent-first order and converts mm to metres. Continuous joints, inverse binds, weights and motion tests remain future work.

@@ -33,3 +33,13 @@ For 1100 mm expect a measured 1000 mm and a residual of −100 mm.
 ```
 
 Place optional dimensions before --left-arm and --right-arm. Each takes upper and forearm scales (0.75–1.25), then muscle (0–20), elbow tendon (0–6) and fat (0–15) shape offsets in mm. Neutral scales are 1 and offsets are 0.
+
+## Full body bind pose
+
+```sh
+./build/core/avatelier_mannequin --legs 1.10 1.05 > long-legs.obj
+./build/core/avatelier_mannequin --legs 1.10 1.05 --skeleton > skeleton.json
+```
+
+The two leg ratios scale vertical thigh and shin spans on both sides (0.85–1.15). Torso length compensates to preserve ankle height, shoulder height and stature.
+The skeleton option emits JSON for 25 joints instead of OBJ. Parent indices are zero based. The pelvis root has parent −1. Local translations and model-space world positions are in millimetres. Divide by 1000 to align with OBJ. Suffixes .L and .R denote character sides. Skin weights are not included.
