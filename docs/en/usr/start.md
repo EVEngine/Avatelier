@@ -25,3 +25,11 @@ Supply all five arguments in order or omit all five. The default OBJ is 1.75 met
 The fit example measures a separate 600–1000 mm square ring. It does not read the OBJ.
 Exit codes are 0 for a match, 1 for a missed target and 2 for invalid input.
 For 1100 mm expect a measured 1000 mm and a residual of −100 mm.
+
+## Arm controls
+
+```sh
+./build/core/avatelier_mannequin --left-arm 1.15 1.05 16 4 6 > left.obj
+```
+
+Place optional dimensions before --left-arm and --right-arm. Each takes upper and forearm scales (0.75–1.25), then muscle (0–20), elbow tendon (0–6) and fat (0–15) shape offsets in mm. Neutral scales are 1 and offsets are 0.

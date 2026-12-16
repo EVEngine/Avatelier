@@ -13,3 +13,9 @@ The original mannequin scales 32-point sections using their measured polygon per
 5. Draft a waistband from actual measurements. An 800 mm waist plus 20 mm ease yields an 820 mm finished band. Add seam allowances separately.
 
 The prototype is for game authoring and measurement tests. It has no medical validation.
+
+## Arm prototype
+
+BodyRecipe stores independent ArmControls per side. evaluate_body rebuilds from neutral and returns an owned BodySnapshot containing mesh positions in metres, landmarks and circumferences in mm. Left is local +X. The shoulder stays fixed, the elbow moves with the upper arm, and the wrist inherits that motion before forearm scaling. Attachment points follow the segments. Radial offsets approximate muscle belly, elbow tendon and fat. There is no animation skeleton or separate tissue mesh.
+
+fit_upper_arm locks all other inputs. On a match multiply the returned weight by 20 to set muscle_mm, then evaluate again before drafting sleeves.

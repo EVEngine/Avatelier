@@ -95,3 +95,53 @@ loops. The inverse solver remains useful for indirect and correlated controls.
 Preserve the loop IDs within this version. A future continuous mesh needs a
 new topology version and explicit landmark migration. Test shoulder and hip
 deformation before committing to a production rig.
+
+## Anatomy core · first implementation
+
+The public entry point is `include/avatelier/anatomy.hpp`. Version 1 covers the
+two arms of the original fitting proxy. Keep four responsibilities distinct.
+
+| Stage | Input | Output and invariant |
+| --- | --- | --- |
+| Author | BodyRecipe | Body dimensions in mm, independent side controls, no engine pointers |
+| Resolve | Neutral template and ArmRegion | Shoulder, elbow, wrist and two attachment landmarks in mm |
+| Shape | Chain and regional controls | Displaced vertices in metres with unchanged indices |
+| Measure | Final geometry and named rings | Circumferences in mm for fitting and future pattern drafting |
+
+```cpp
+avatelier::BodyRecipe recipe;
+recipe.left = {1.15, 1.05, 16, 4, 6};
+auto before = avatelier::evaluate_body(recipe);
+auto fit = avatelier::fit_upper_arm(recipe, avatelier::Side::left, 390);
+if (fit.status == avatelier::FitStatus::matched) {
+    recipe.left.muscle_mm = 20 * fit.weight;
+    auto after = avatelier::evaluate_body(recipe);
+    // Check after.left.upper_mm against the target before drafting a sleeve.
+}
+```
+
+Each evaluation starts at neutral. The elbow inherits upper arm scale. The
+wrist inherits elbow translation and forearm scale. Fingers are represented by
+a rigid hand end. Origin and insertion are authored fractions of the two
+segments, not clinical attachment coordinates. The current template is in
+the XY plane with +Z forward. The belly, elbow ridge and fat profiles add
+radial displacements to horizontal rings. The resulting shoulder-to-wrist
+landmarks are independent of the shape offsets.
+
+The solver samples a disposable recipe, holding every other channel fixed.
+For a missed target report the residual and leave the original recipe intact.
+The implementation rebuilds the full proxy for each sample. Optimize by
+caching neutral rows only after profiling. Never reuse prior deformed positions
+as a base. Future regional solvers must test neutral identity, side isolation,
+locked measurements, connectivity and round-trip fit. Do not serialize vertex
+offsets as semantic names. Changing ring layouts requires a new template ID.
+
+### Next integration boundaries
+
+- Replace fixed XY section directions with bone-local frames for posing.
+- Add pelvis, knee and ankle chains with a foot contact constraint. Decide
+  whether height or leg length is locked before solving for trunk length.
+- Export named landmarks and measured loops to patterns. A sleeve must use
+  the measured arm surface plus ease rather than inferred muscle values.
+- Keep EVEngine animation bind transforms and render handles in the adapter.
+  No rig, tissue simulation or continuous joint topology is produced yet.

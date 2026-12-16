@@ -17,6 +17,14 @@ struct Mannequin
     std::vector<float> xyz;
     std::vector<std::array<std::uint32_t, 3>> triangles;
     Loop shoulders, chest, waist, hip;
+    /// Rows run from hand to shoulder. Indices belong to topology v1 only.
+    struct ArmRegion
+    {
+        static constexpr unsigned wrist = 3, forearm = 4, elbow = 5, upper = 6, shoulder = 8;
+        std::array<Loop, 10> rows{};
+        std::uint32_t hand_cap{};
+    };
+    ArmRegion left_arm{}, right_arm{};
 };
 /// Procedural fitting proxy v1. Y up, +Z forward, metres. Six overlapping shells.
 Mannequin mannequin(Dimensions dimensions = {});

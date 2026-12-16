@@ -114,8 +114,13 @@ Mannequin mannequin(Dimensions d)
         lower(.465, 86, 98);
         lower(.505, 73, 77);
         cap(leg, .505, 0, true);
+        auto &region = side > 0 ? m.left_arm : m.right_arm;
+        unsigned row = 0;
         auto arm = [&](double y, double offset, double r, double depth) {
-            section(y, r * scale, depth * scale, side * (s + offset * scale));
+            region.rows.at(row) = section(y, r * scale, depth * scale, side * (s + offset * scale));
+            if (row == 0)
+                region.hand_cap = static_cast<std::uint32_t>(m.xyz.size() / 3 - 1);
+            ++row;
         };
         arm(.389, 204, 14, 19);
         arm(.41, 194, 24, 39);

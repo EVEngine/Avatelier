@@ -4,7 +4,7 @@ foreach(page index user_zh user_en dev_zh dev_en anatomy_zh anatomy_en namespace
     endif()
 endforeach()
 file(READ "html/namespaceavatelier.html" api)
-foreach(symbol circumference_mm fit_channel fit_mesh_ring mannequin)
+foreach(symbol circumference_mm fit_channel fit_mesh_ring mannequin evaluate_body fit_upper_arm)
     if(NOT api MATCHES "${symbol}")
         message(FATAL_ERROR "Missing API: ${symbol}")
     endif()

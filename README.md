@@ -62,7 +62,7 @@ After pulling changes run `git submodule update --init --recursive` again.
 After configuring the parent, run the CPU example and tests on Windows.
 
 ```powershell
-cmake --build build --config Release --target avatelier_fit_example body_tests mannequin_tests avatelier_evmesh
+cmake --build build --config Release --target avatelier_fit_example body_tests mannequin_tests anatomy_tests avatelier_evmesh
 ctest --test-dir build -C Release --output-on-failure
 .\build\Release\avatelier_fit_example.exe 800
 ```
