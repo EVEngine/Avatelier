@@ -52,3 +52,21 @@ ctest --test-dir build -C Release --output-on-failure
 The argument is the target circumference in millimetres. A synthetic square
 ring spans 600–1000 mm. Exit codes are 0 for a match, 1 for an unmet target
 and 2 for invalid input. The EVEngine mesh adapter is compiled separately.
+
+## Original parametric mannequin
+
+Avatelier authors its own geometry. No external human mesh or morph data is
+required. Build and export a fitting proxy with PowerShell 7.4+ or a POSIX shell.
+
+```powershell
+cmake --build build --config Release --target avatelier_mannequin mannequin_tests
+./build/Release/avatelier_mannequin 1750 420 960 800 980 > body.obj
+```
+
+Arguments in mm are height (1400–2100), torso shoulder span (320–540),
+chest (700–1300), waist (550–1250) and hips (750–1350). Omit all arguments
+for the example defaults. These are independent software bounds, not
+anthropometric validity guarantees. OBJ uses metres, Y up, +Z forward.
+The 32-point loops use fixed indices. Shoulder span excludes the arm shells.
+Six closed shells overlap at joints. This is a measuring proxy without a rig,
+UVs or continuous joint surfaces. Do not use it as a finished animation mesh.

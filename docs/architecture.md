@@ -85,3 +85,13 @@ is a native integration test with a real mesh and both success and rollback
 cases. The engine superbuild currently produces object targets in a separate
 CMake graph. Integrate a native host in that graph or expose an explicit
 linkable engine target before shipping a CLI. Do not glob object files.
+
+## Original mannequin v1
+
+The source of body geometry is Avatelier's procedural section model. The
+import scenario above is an interoperability test, not a dependency on a
+third-party human template. Direct dimensions drive the authored section
+loops. The inverse solver remains useful for indirect and correlated controls.
+Preserve the loop IDs within this version. A future continuous mesh needs a
+new topology version and explicit landmark migration. Test shoulder and hip
+deformation before committing to a production rig.
