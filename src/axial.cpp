@@ -1,4 +1,5 @@
 #include "axial.hpp"
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -35,6 +36,8 @@ struct Ring
 {
     P p;
     double width, depth;
+    double bow = 0;  // lateral bend of a plate, zero on both outer edges
+    double roll = 0; // section rotation about the curve tangent, radians
 };
 // Swept elliptical sections. Plates use parallel horizontal slices; curved
 // shafts use an axis perpendicular to the path and the reference direction.
@@ -47,7 +50,12 @@ void sweep(std::vector<AnatomyPart> &parts, std::string name, double scale, cons
         for (double d : {p.x, p.y, p.z})
             part.xyz.push_back(float(d * .001));
     };
-    vertex(rows.front().p);
+    auto cap = [&](const Ring &r) {
+        if (plate)
+            return plus(r.p, normalized(cross({0, -1, 0}, ref)), scale * r.bow);
+        return r.p;
+    };
+    vertex(cap(rows.front()));
     unsigned first = 1;
     for (size_t i = 0; i < rows.size(); i++)
     {
@@ -55,10 +63,14 @@ void sweep(std::vector<AnatomyPart> &parts, std::string name, double scale, cons
         auto tangent =
             plate ? P{0, -1, 0} : normalized(delta(rows[i + 1 < rows.size() ? i + 1 : i].p, rows[i ? i - 1 : 0].p));
         auto v = normalized(cross(tangent, ref)), u = cross(v, tangent);
+        auto across = plus(P{}, u, std::cos(r.roll));
+        u = plus(across, v, std::sin(r.roll));
+        v = cross(tangent, u);
         for (unsigned j = 0; j < n; j++)
         {
             double angle = 2 * std::numbers::pi * j / n;
-            vertex(plus(plus(r.p, u, scale * r.width * std::cos(angle)), v, scale * r.depth * std::sin(angle)));
+            vertex(plus(plus(r.p, u, scale * r.width * std::cos(angle)), v,
+                        scale * (r.depth * std::sin(angle) + r.bow * std::pow(std::sin(angle), 2))));
             unsigned a = first + j, b = first + (j + 1) % n;
             if (i == 0)
                 part.triangles.push_back({0, b, a});
@@ -70,7 +82,7 @@ void sweep(std::vector<AnatomyPart> &parts, std::string name, double scale, cons
         }
         first += n;
     }
-    vertex(rows.back().p);
+    vertex(cap(rows.back()));
     for (unsigned j = 0; j < n; j++)
         part.triangles.push_back({first, first - n + j, first - n + (j + 1) % n});
     parts.push_back(std::move(part));
@@ -121,31 +133,48 @@ void axial_bones(std::vector<AnatomyPart> &parts, const Skeleton &rig)
         // Parameterize posterior origins by thoracic segment. The lower costal
         // margin joins the preceding cartilage, never the sternum directly.
         constexpr double widths[] = {66, 90, 109, 121, 130, 136, 140, 141, 138, 130, 116, 91};
+        // Regional sweep, independent of the soft tissue girths.
+        constexpr double falls[] = {18, 26, 34, 42, 50, 58, 66, 72, 77, 78, 66, 51};
+        constexpr double reach[] = {2.74, 2.70, 2.64, 2.58, 2.50, 2.43, 2.35, 2.26, 2.13, 1.99, 1.48, 1.04};
         constexpr double ends[] = {32, 61, 88, 114, 139, 160, 179};
         P previous{};
+        std::vector<P> wall;
         for (int i = 0; i < 12; i++)
         {
-            double d = 23 * i + 10, w = widths[i], drop = 19 + 5 * i;
+            double d = 23 * i + 10, w = widths[i], drop = falls[i];
             double startZ = spine(d).z / s;
-            double endAngle = i == 11 ? 1.05 : i == 10 ? 1.59 : 2.68 - .062 * i;
+            double endAngle = reach[i];
             double front = i < 6 ? 72 + 6 * i : 102 - 4 * (i - 6);
             std::vector<Ring> rows;
             for (int j = 0; j <= 24; j++)
             {
                 double t = j / 24., a = endAngle * t;
-                double x = 11 + (w - 11) * std::sin(a);
-                double z = startZ + (front - startZ) * (.5 - .5 * std::cos(a)) - 22 * std::sin(2 * a) * std::exp(-a);
-                double down =
-                    d + drop * (.5 - .5 * std::cos(std::numbers::pi * t)) + 5 * std::sin(std::numbers::pi * t);
+                double phase = std::sin(std::numbers::pi * t);
+                double x = 11 + (w - 11) * std::sin(a) * (1 + .026 * std::sin(2 * a));
+                double z =
+                    startZ + (front - startZ) * (.5 - .5 * std::cos(a)) - 32 * std::sin(2 * a) * std::exp(-1.23 * a);
+                double down = d + drop * (.5 - .5 * std::cos(std::numbers::pi * t)) + (3 + i * .65) * phase;
                 double taper = (i >= 10 && j > 19) ? (25 - j) / 6. : 1;
-                rows.push_back({chest(side * x, down, z), taper * (j < 2 ? 6 : 7), taper * (j < 2 ? 5 : 3.7)});
+                // Narrow neck, flattened shaft and flared costochondral end.
+                double neck = std::exp(-std::pow((t - .11) / .065, 2));
+                double thick = 5.6 + 1.6 * phase - 1.9 * neck + 1.3 * t * t;
+                double roll = side * ((i == 0 ? .93 : .34) * (1 - t) - .26 * phase);
+                rows.push_back({chest(side * x, down, z), taper * thick,
+                                taper * (3.15 + 1.9 * std::exp(-9 * t) + .75 * t * t), 0, roll});
             }
             rod("rib" + std::to_string(i + 1) + tag, rows);
+            if (i < 9)
+            {
+                const auto &xyz = parts.back().xyz;
+                for (size_t j = 0; j < xyz.size(); j += 3)
+                    if (xyz[j + 2] < 0)
+                        wall.push_back({xyz[j] * 1000., xyz[j + 1] * 1000., xyz[j + 2] * 1000.});
+            }
             if (i >= 10)
                 continue;
             auto a = rows.back().p;
             auto b = i < 7 ? off(sternum(ends[i]), i ? 10 : 16, 0, 0) : previous;
-            auto bend = off(lerp(a, b, .47), 0, i < 7 ? -3 : -1, 5);
+            auto bend = off(lerp(a, b, .47), 0, i < 7 ? -2 : -1, 5);
             rod("cartilage" + std::to_string(i + 1) + tag, {{a, 6, 4}, {bend, 6, 4}, {b, 5, 4}});
             previous = bend;
         }
@@ -155,19 +184,29 @@ void axial_bones(std::vector<AnatomyPart> &parts, const Skeleton &rig)
         auto hip = at("hip" + tag);
         auto h = [&](double x, double y, double z) { return off(hip, x - 90, y, z); };
         plate("ilium" + tag,
-              {{h(87, 131, -23), 14, 5},
-               {h(87, 126, -21), 39, 8},
-               {h(88, 117, -19), 61, 9},
-               {h(84, 101, -16), 78, 12},
-               {h(79, 74, -15), 83, 14},
-               {h(72, 51, -17), 68, 16},
+              {{h(90, 134, -25), 12, 5},
+               {h(90, 129, -23), 40, 7, -4. * side},
+               {h(88, 119, -20), 63, 7, -11. * side},
+               {h(85, 102, -16), 78, 7, -18. * side},
+               {h(81, 83, -14), 84, 8, -20. * side},
+               {h(74, 66, -14), 78, 10, -14. * side},
+               {h(71, 51, -17), 68, 14, -7. * side},
                {h(72, 29, -10), 42, 18},
                {h(73, 3, 0), 21, 17}},
               {side * .58, 0, .82});
+        // Trace the thickened superior border from posterior to anterior.
+        rod("iliac_crest" + tag, {{h(42, 95, -77), 5, 6},
+                                  {h(58, 118, -66), 6, 6},
+                                  {h(79, 131, -42), 6, 7},
+                                  {h(96, 134, -21), 6, 7},
+                                  {h(114, 126, 9), 6, 6},
+                                  {h(129, 106, 43), 7, 6},
+                                  {h(128, 86, 54), 6, 6}});
         plate("ischium" + tag, {{h(74, 8, -11), 22, 17},
                                 {h(71, -17, -21), 18, 16},
-                                {h(65, -47, -30), 14, 16},
-                                {h(59, -67, -28), 18, 19},
+                                {h(62, -41, -34), 13, 14},
+                                {h(61, -57, -34), 17, 18},
+                                {h(59, -67, -28), 20, 22},
                                 {h(56, -76, -21), 12, 13}});
         rod("pubis" + tag, {{h(74, 4, 5), 14, 14},
                             {h(57, 1, 35), 11, 12},
@@ -181,13 +220,27 @@ void axial_bones(std::vector<AnatomyPart> &parts, const Skeleton &rig)
         for (int j = 0; j <= 20; j++)
         {
             double a = (-.28 + 1.56 * j / 20) * std::numbers::pi;
-            rim.push_back({h(88, 22 * std::sin(a), 23 * std::cos(a)), 9, 7});
+            rim.push_back({h(86 + 4 * std::sin(a), 28 * std::sin(a), 29 * std::cos(a)), 8, 6});
         }
         rod("acetabulum" + tag, rim, {1, 0, 0});
         // The blade follows the posterolateral thorax. Its lateral edge thickens
         // toward the glenoid while the spine continues into the acromion.
         auto g = shoulder_frame(rig, side > 0 ? Side::left : Side::right);
-        auto medial = g.medial, tip = g.inferior, ac = g.acromion;
+        // A rolling contact envelope spans intercostal gaps without imprinting
+        // individual ribs on the blade. Bound travel on unusually wide rigs.
+        auto fit = [&](P p, double clearance) {
+            double target = p.z + 24 * s;
+            for (auto q : wall)
+            {
+                auto d = delta(p, q);
+                target = std::min(target, q.z + (d.x * d.x + d.y * d.y) / (72 * s) - clearance * s);
+            }
+            p.z = target;
+            return p;
+        };
+        auto medial = fit(g.medial, 11), tip = fit(g.inferior, 10), ac = g.acromion;
+        // Keep the superior angle aligned with the root of the scapular spine.
+        medial.z = std::min(medial.z, g.medial.z + 5 * s);
         rod("clavicle" + tag, {{g.sternum, 10, 9},
                                {off(lerp(g.sternum, ac, .24), 0, 0, 13), 8, 7},
                                {off(lerp(g.sternum, ac, .52), 0, 0, 6), 6, 6},
@@ -198,20 +251,30 @@ void axial_bones(std::vector<AnatomyPart> &parts, const Skeleton &rig)
         P width{side * .85, 0, .53};
         plate("scapula" + tag,
               {{off(medial, 5, 20, 3), 6, 3},
-               {off(medial, 28, 11, 15), 37, 4},
-               {lerp(medial, neck, .52), 59, 7},
-               {off(medial, 37, -21, 15), 51, 6},
-               {off(medial, 28, -50, 5), 38, 5},
-               {off(tip, 4, 28, 1), 21, 5},
+               {off(medial, 23, 14, 10), 29, 4, 4. * side},
+               {off(medial, 34, 10, 17), 44, 4, 6. * side},
+               {lerp(medial, neck, .52), 59, 7, -4. * side},
+               {off(medial, 37, -16, 19), 51, 5, -6. * side},
+               {lerp(off(medial, 34, -31, 15), fit(off(medial, 34, -31, 10), 10), .4), 46, 4, -6. * side},
+               {fit(off(medial, 28, -55, 4), 11), 38, 4, -7. * side},
+               {fit(off(medial, 21, -78, 1), 10), 30, 4, -5. * side},
+               {off(tip, 4, 28, 1), 21, 5, -3. * side},
+               {off(tip, 1, 9, 0), 12, 5},
                {tip, 5, 3}},
               width);
-        rod("scapular_spine" + tag, {{medial, 4, 4},
-                                     {off(medial, 28, -5, 5), 8, 9},
-                                     {off(neck, -6, 0, -15), 10, 10},
+        rod("scapular_spine" + tag, {{off(medial, 1, 0, -4), 4, 4},
+                                     {off(medial, 22, -6, -3), 6, 6},
+                                     {off(medial, 42, -7, 2), 8, 9},
+                                     {off(neck, -22, -8, -29), 9, 10},
+                                     {off(neck, -6, 0, -21), 10, 10},
                                      {off(ac, -14, -5, -21), 8, 9}});
         rod("acromion" + tag, {{off(ac, -16, -6, -22), 8, 9}, {ac, 7, 13}, {off(ac, 14, -2, 9), 6, 9}});
         rod("glenoid" + tag, {{neck, 14, 12}, {socket, 18, 14}, {off(socket, 4, 0, 1), 15, 12}});
-        rod("coracoid" + tag, {{neck, 7, 8}, {off(neck, 0, 11, 24), 8, 7}, {g.coracoid, 6, 6}});
+        rod("coracoid" + tag, {{neck, 7, 8},
+                               {off(neck, -6, 9, 13), 7, 8},
+                               {off(neck, -5, 12, 28), 7, 7},
+                               {off(g.coracoid, -5, 5, -6), 6, 7},
+                               {g.coracoid, 5, 5}});
     }
 }
 } // namespace avatelier::detail

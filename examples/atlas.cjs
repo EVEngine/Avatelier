@@ -5,7 +5,7 @@ const [file, mode, out, zoom = "2"] = process.argv.slice(2);
 const details = {
   thorax:
     /^(rib|cartilage|T\d|spinous|sternum|xiphoid|manubrium|thoracolumbar)/,
-  pelvis: /^(ilium|sacrum|ischium|pubis|inferior_ramus|acetabulum)/,
+  pelvis: /^(ilium|iliac_crest|sacrum|ischium|pubis|inferior_ramus|acetabulum)/,
   scapula: /^(scapula|acromion|glenoid|coracoid|clavicle|humeral_head)/,
 };
 const detail = Object.hasOwn(details, mode);
@@ -97,6 +97,7 @@ for (const row of lines) {
           xiphoid: "f7b964",
           sacrum: "f28566",
           ilium: "63c8d0",
+          iliac_crest: "ffd36d",
           ischium: "f3c16a",
           pubis: "a0db90",
           acetabulum: "b5a1ee",

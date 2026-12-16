@@ -110,10 +110,22 @@ int main()
             }
         }
     }
-    for (auto key : {"ilium", "ischium", "pubis", "inferior_ramus", "acetabulum", "scapula", "glenoid",
+    for (auto key : {"ilium", "iliac_crest", "ischium", "pubis", "inferior_ramus", "acetabulum", "scapula", "glenoid",
                      "scapular_spine", "acromion", "coracoid"})
         for (auto tag : {".L", ".R"})
             check(names.contains(std::string(key) + tag));
+    // The iliac fossa should bow away from a flat plate. Sample opposed
+    // points on the broadest 16-vertex section on each side.
+    for (auto tag : {".L", ".R"})
+    {
+        auto &wing = part(std::string("ilium") + tag).xyz;
+        auto x = [&](unsigned j) { return wing.at(3 * (1 + 4 * 16 + j)); };
+        check(std::abs((x(4) + x(12) - x(0) - x(8)) * .5) > .012);
+        auto &blade = part(std::string("scapula") + tag).xyz;
+        check(blade.back() < -.06);
+        auto &rib = part(std::string("rib7") + tag).xyz;
+        check(rib[1] - rib[rib.size() - 2] > .06);
+    }
     BodyRecipe r;
     r.left.muscle_mm = 15;
     auto muscle = anatomy_geometry(r);

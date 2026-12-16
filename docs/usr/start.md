@@ -53,9 +53,9 @@ OBJ 以米为单位，Y 轴朝上，正 Z 朝前。导入后默认身高应为 1
 ./build/core/Release/avatelier_mannequin --left-arm 1.15 1.05 16 4 6 --layer anatomy > anatomy.obj
 ```
 
---layer 支持 bones（127 个骨性及软骨代理体）、muscles（42 个肌肉代理体）、tendons（8 个肌腱或韧带代理体）和 anatomy（三层合并）。不指定时仍生成外表面，不能和 --skeleton 同时使用。OBJ 的 o 行标记部件名，g 行标记组织层，单位米。使用相同参数分别导出外表面和内部几何即可叠放检查。
+--layer 支持 bones（129 个骨性及软骨代理体）、muscles（42 个肌肉代理体）、tendons（8 个肌腱或韧带代理体）和 anatomy（三层合并）。不指定时仍生成外表面，不能和 --skeleton 同时使用。OBJ 的 o 行标记部件名，g 行标记组织层，单位米。使用相同参数分别导出外表面和内部几何即可叠放检查。
 
-每个代理体独立闭合，允许部件间重叠。胸廓包含胸椎、棘突、肋骨、肋软骨和分段胸骨。骨盆包含骶骨、左右髂骨、坐骨、耻骨及髋臼缘。前臂和小腿均为双骨。连续体表仍使用平滑的胸廓与骨盆包络。当前没有皮肤与组织的碰撞约束，不能用于医学测量。
+每个代理体独立闭合，允许部件间重叠。胸廓包含胸椎、棘突、肋骨、肋软骨和分段胸骨。骨盆包含骶骨、左右髂骨、髂嵴、坐骨、耻骨及髋臼缘。前臂和小腿均为双骨。连续体表仍使用平滑的胸廓与骨盆包络。当前没有皮肤与组织的碰撞约束，不能用于医学测量。
 
 ## 连续蒙皮角色
 
@@ -91,7 +91,7 @@ node examples/atlas.cjs build/internal.obj bones build/bones 2 build/muscles.jso
 node examples/atlas.cjs build/map.obj fat build/fat 2
 ```
 
-骨骼图按系列合并图例，离线查看器仍能单选每个部件。以下局部视图分别显示胸廓、骨盆和左肩带。
+肋骨截面沿弧线扭转，髂翼使用弯曲截面。肩胛骨板按静止姿态的后侧肋面调整，未模拟运动中的滑移。骨骼图按系列合并图例，离线查看器仍能单选每个部件。以下局部视图分别显示胸廓、骨盆和左肩带。
 
 ```powershell
 node examples/atlas.cjs build/internal.obj thorax build/thorax 2
