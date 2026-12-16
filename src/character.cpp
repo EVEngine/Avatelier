@@ -342,6 +342,24 @@ void Cage::finish(const BodyRecipe &recipe)
         auto vertex = [&](unsigned i) {
             return P{part.xyz[i * 3] * 1000., part.xyz[i * 3 + 1] * 1000., part.xyz[i * 3 + 2] * 1000.};
         };
+        if (part.sheetColumns)
+        {
+            // Integrate the outer sheet directly; weight each sample by
+            // represented surface area and local bundle thickness.
+            unsigned w = part.sheetColumns, count = unsigned(part.xyz.size() / 6);
+            for (unsigned j = 0; j + w < count; j++)
+                if (j % w + 1 < w)
+                {
+                    auto p = vertex(j), q = vertex(j + 1), r = vertex(j + w);
+                    auto area = cross(sub(q, p), sub(r, p));
+                    double mm = std::abs(p.z - vertex(j + count).z);
+                    double radius = 46. + mm * .65;
+                    kernels.push_back({mul(plus(plus(p, q), plus(r, vertex(j + w + 1))), .25), radius,
+                                       std::sqrt(dot(area, area)) * mm / (radius * radius) * .57,
+                                       part.name.ends_with(".L") ? 1 : -1});
+                }
+            continue;
+        }
         for (unsigned first = 1; first + 24 < part.xyz.size() / 3; first += 24)
         {
             P p{};

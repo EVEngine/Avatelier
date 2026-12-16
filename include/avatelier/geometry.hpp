@@ -17,6 +17,8 @@ struct AnatomyPart
     std::vector<std::array<std::uint32_t, 3>> triangles;
     /// Optional parent control for a separately adjustable muscle bundle.
     std::string group{};
+    /// Number of transverse samples per row of each face, zero for a loft.
+    unsigned sheetColumns=0;
 };
 /// Independent authoring landmarks, in mm. Angles in degrees.
 struct Girdle

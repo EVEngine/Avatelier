@@ -1,5 +1,6 @@
 #include "avatelier/geometry.hpp"
 #include "axial.hpp"
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -33,12 +34,11 @@ struct Section
 };
 // Parallel elliptical sections with a transverse offset. u cross v points endward.
 AnatomyPart loft(std::string name, Tissue tissue, PointMm a, PointMm b, double rx, double rz,
-                 std::initializer_list<Section> profile, PointMm bend = {}, bool posterior = false)
+                 std::initializer_list<Section> profile, PointMm bend = {})
 {
     AnatomyPart part{std::move(name), tissue, {}, {}};
     auto axis = unit(sub(b, a));
-    if (posterior)
-        axis = unit({axis.x, axis.y, 0});
+
     auto u = unit(cross(axis, std::abs(axis.z) < .99 ? PointMm{0, 0, 1} : PointMm{0, 1, 0}));
     auto v = cross(axis, u);
     constexpr unsigned n = 24;
@@ -260,7 +260,7 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
         auto local = [&](std::string name, PointMm hint) { return surface(name + suffix, hint); };
         std::vector<PointMm> ribs;
         for (const auto &bone : parts)
-            if (bone.name.starts_with("rib") && bone.name.ends_with(suffix))
+            if ((bone.name.starts_with("rib") || bone.name.starts_with("scapula")) && bone.name.ends_with(suffix))
             {
                 for (size_t j = 0; j < bone.xyz.size(); j += 3)
                     if (bone.xyz[j + 2] < .01)
@@ -275,10 +275,9 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
             double gain = it == recipe.muscles.end() ? 1. : it->second;
             // Increase thickness preferentially. Parallel sections keep the
             // routed belly ordered even at the extremes of the gain range.
-            bool posterior = group == "latissimus" || (group == "trapezius" && region == "_lower");
+
             auto axis = unit(sub(b, a));
-            if (posterior)
-                axis = unit({axis.x, axis.y, 0});
+
             auto midpoint = add(a, sub(b, a), .5);
             auto bend = sub(via, midpoint);
             bend = add(bend, axis, -(bend.x * axis.x + bend.y * axis.y + bend.z * axis.z));
@@ -293,37 +292,8 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
                               {.81, .55, .54},
                               {.9, .32, .34},
                               {.97, .16, .18}},
-                             bend, posterior);
+                             bend);
             mesh.group = group + suffix;
-            if (posterior)
-            {
-                // Posterior rolling envelope. Keep the terminal bone anchors
-                // fixed and compress depth smoothly near the rib surface.
-                const auto rest = mesh.xyz;
-                for (size_t j = 3; j + 3 < mesh.xyz.size(); j += 3)
-                {
-                    PointMm p{1000. * mesh.xyz[j], 1000. * mesh.xyz[j + 1], 1000. * mesh.xyz[j + 2]};
-                    double wall = 1e6;
-                    for (auto q : ribs)
-                    {
-                        auto d = sub(p, q);
-                        double z = q.z + (d.x * d.x + d.y * d.y) / (58 * scale) - 6 * scale;
-                        if (z < wall)
-                            wall = z;
-                    }
-                    // Opposite depth samples share XY. Move both together so
-                    // wrapping a broad sheet does not collapse it to zero depth.
-                    size_t k = j / 3 - 1;
-                    size_t other = 3 * (1 + (k / 24) * 24 + (24 - k % 24) % 24);
-                    double inner = std::max(p.z, 1000. * rest[other + 2]);
-                    double gap = (wall - inner) / scale;
-                    if (gap < 6)
-                    {
-                        double depth = wall - 6 * scale / (1 + (6 - gap) / 6);
-                        mesh.xyz[j + 2] = float((p.z + depth - inner) * .001);
-                    }
-                }
-            }
             parts.push_back(std::move(mesh));
         };
         auto clav = [&](double t) {
@@ -335,22 +305,125 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
         };
         auto ridge = [&](double t) { return local("scapular_spine", add(g.medial, sub(g.acromion, g.medial), t)); };
         auto chestPoint = pos("chest");
-        auto front = hum(.21, 2, 25);
-        bundle("pectoralis", "_clavicular", clav(.24), hum(.26, 5, 24), offset(chestPoint, 118, 87, 101), 31, 14);
-        bundle("pectoralis", "_sternal", surface("sternum", offset(chestPoint, 13, 48, 108)), front,
-               offset(chestPoint, 103, 57, 112), 47, 17);
-        bundle("pectoralis", "_costal", local("cartilage6", offset(chestPoint, 37, -13, 112)), hum(.16, 1, 23),
-               offset(chestPoint, 118, 24, 108), 32, 14);
-        bundle("trapezius", "_upper", surface("skull", offset(pos("head"), 9, 8, -70)), clav(.8),
-               offset(pos("neck"), 72, -44, -52), 41, 15);
-        bundle("trapezius", "_middle", spine(2), local("acromion", g.acromion), offset(g.medial, 1, -12, -8), 48, 14);
-        bundle("trapezius", "_lower", spine(12), ridge(.1), offset(chestPoint, 37, 3, -95), 39, 12);
-        auto groove = hum(.18, -19, 12);
-        bundle("latissimus", "_thoracic", spine(8), groove, offset(chestPoint, 117, -12, -90), 62, 16);
-        bundle("latissimus", "_iliac", local("iliac_crest", offset(pelvis, 56, 74, -64)), groove,
-               offset(pos("lumbar"), 90, 95, -82), 62, 14);
-        bundle("latissimus", "_costal", local("rib10", offset(pos("lumbar"), 118, 83, -50)), groove,
-               offset(chestPoint, 163, -18, -62), 34, 14);
+        // A fan is bounded by four fibre paths. Adjacent bands sample
+        // exactly the same two-sided edge even under separate gain controls.
+        struct Fibre
+        {
+            PointMm start, end;
+            double arch, drop = 0, inset = 0;
+        };
+        auto fan = [&](std::string group, std::array<std::string, 3> regions, std::array<Fibre, 4> paths, double depth,
+                       bool back) {
+            constexpr unsigned cols = 9, rows = 17, count = cols * rows;
+            double face = back ? -1. : 1.;
+            auto path = [&](int j, double t) {
+                const auto &f = paths[j];
+                // Match transverse samples across the wide shoulder and narrow scapular root.
+                if (group == "trapezius" && j < 2)
+                {
+                    double ratio = recipe.dimensions.shoulder_mm / scale;
+                    double speed = std::max(2.3, 11.0 - .075 * (ratio - 265));
+                    t = t / (speed * (1 - t) + t);
+                }
+                auto p = add(f.start, sub(f.end, f.start), t);
+                p.z += face * scale * f.arch * 4 * t * (1 - t);
+                p.y -= scale * f.drop * 4 * t * (1 - t);
+                p.x -= (left ? 1 : -1) * scale * f.inset * 4 * t * (1 - t);
+                return p;
+            };
+            for (int band = 0; band < 3; ++band)
+            {
+                AnatomyPart part{group + "_" + regions[band] + suffix, Tissue::muscle, {}, {}, group + suffix};
+                part.sheetColumns = cols;
+                auto it = recipe.muscles.find(part.name);
+                if (it == recipe.muscles.end())
+                    it = recipe.muscles.find(part.group);
+                double gain = it == recipe.muscles.end() ? 1. : it->second;
+                for (unsigned layer = 0; layer < 2; layer++)
+                    for (unsigned i = 0; i < rows; i++)
+                    {
+                        double t = double(i) / (rows - 1), belly = 4 * t * (1 - t);
+                        auto a = path(band, t), b = path(band + 1, t);
+                        for (unsigned j = 0; j < cols; j++)
+                        {
+                            double u = double(j) / (cols - 1);
+                            auto p = j == cols - 1 ? b : add(a, sub(b, a), u);
+                            double across = (band + u) / 3., edge = 4 * across * (1 - across);
+                            double local = 4 * u * (1 - u);
+                            double height = scale * (1.6 + depth * belly * (.21 + .79 * edge) *
+                                                               (.96 + .04 * local + (gain - 1) * local * local));
+                            double base = p.z;
+                            if (back && i > 0 && i + 1 < rows)
+                            {
+                                double wall = 1e6;
+                                for (auto q : ribs)
+                                {
+                                    auto d = sub(p, q);
+                                    wall = std::min(wall, q.z + (d.x * d.x + d.y * d.y) / (58 * scale) - 4 * scale);
+                                }
+                                double gap = (wall - base) / scale;
+                                if (gap < 6)
+                                    base = wall - 6 * scale / (1 + (6 - gap) / 6);
+                            }
+                            p.z = base + (layer ? 0 : face * height);
+                            for (auto x : {p.x, p.y, p.z})
+                                part.xyz.push_back(float(x * .001));
+                        }
+                    }
+                // Close both faces and the thin perimeter using opposite windings.
+                auto quad = [&](unsigned a, unsigned b, unsigned c, unsigned d) {
+                    part.triangles.push_back({a, b, c});
+                    part.triangles.push_back({a, c, d});
+                };
+                for (unsigned i = 0; i + 1 < rows; i++)
+                    for (unsigned j = 0; j + 1 < cols; j++)
+                    {
+                        unsigned a = i * cols + j, b = a + 1, c = b + cols, d = a + cols;
+                        quad(a, b, c, d);
+                        quad(a + count, d + count, c + count, b + count);
+                        if (!i)
+                            quad(b, a, a + count, b + count);
+                        if (!j)
+                            quad(a, d, d + count, a + count);
+                        if (i + 2 == rows)
+                            quad(d, c, c + count, d + count);
+                        if (j + 2 == cols)
+                            quad(c, b, b + count, c + count);
+                    }
+                if (left == back)
+                    for (auto &tri : part.triangles)
+                        std::swap(tri[1], tri[2]);
+                parts.push_back(std::move(part));
+            }
+        };
+        auto insertion = [&](PointMm top, PointMm bottom, double t) { return add(top, sub(bottom, top), t); };
+        auto pecTop = hum(.07, 2, 22), pecEnd = hum(.42, 2, 25);
+        fan("pectoralis", {"clavicular", "sternal", "costal"},
+            {{{clav(.46), pecTop, 41, 2},
+              {surface("manubrium", offset(chestPoint, 15, 113, 88)), insertion(pecTop, pecEnd, .34), 53, 6},
+              {surface("sternum", offset(chestPoint, 13, 28, 108)), insertion(pecTop, pecEnd, .7), 46, 13},
+              {local("cartilage6", offset(chestPoint, 35, -12, 112)), pecEnd, 41, 18}}},
+            22, false);
+        auto root = local("scapular_spine", offset(g.medial, 22, -6, -5));
+        auto distal = local("scapular_spine", offset(g.medial, 42, -15, 3));
+        fan("trapezius", {"upper", "middle", "lower"},
+            {{{surface("skull", offset(pos("head"), 9, 8, -70)), clav(.96), 28, 39, 11},
+              {spine(1), ridge(.83), 27, -6, 2},
+              {spine(5), root, 15, -(root.y - spine(5).y) / scale * .25, 3},
+              {spine(12), distal, 12, 1, 2}}},
+            15, true);
+        // The inferior edge follows the iliac crest and ascends beside rib 10.
+        auto latTop = hum(.07, -18, 10), latEnd = hum(.42, -22, 12);
+        auto crest = [&](double x, double z) { return local("iliac_crest", offset(pelvis, x, 73, z)); };
+        auto lateral = crest(89, -24);
+        auto lowerRib = local("rib10", offset(pos("lumbar"), 134, 73, -10));
+        double pull = (left ? 1 : -1) * (.5 * (lateral.x + latEnd.x) - lowerRib.x) / scale;
+        fan("latissimus", {"thoracic", "iliac", "costal"},
+            {{{spine(7), latTop, 48, -25, 6},
+              {spine(12), insertion(latTop, latEnd, .34), 44, -14, 11},
+              {crest(42, -80), insertion(latTop, latEnd, .71), 44, 4, .42 * pull},
+              {lateral, latEnd, 32, 9, .72 * pull}}},
+            16, true);
         auto tuberosity = hum(.45, 22, 0);
         bundle("deltoid", "_anterior", clav(.82), tuberosity, offset(arm.shoulder, 28, -53, 47), 29, 18);
         bundle("deltoid", "_lateral", local("acromion", offset(g.acromion, 13, 0, 6)), tuberosity,

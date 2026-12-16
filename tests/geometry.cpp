@@ -146,6 +146,52 @@ int main()
         verify(expanded.at(i));
     }
     check(bundles == 24);
+    // Each side of a closed band duplicates its neighbour's entire edge.
+    // Check both faces under unequal gains and test projected orientation.
+    auto verifySheets = [](const std::vector<AnatomyPart> &parts) {
+        const AnatomyPart *prev = nullptr;
+        int seams = 0, sheets = 0;
+        for (auto &m : parts)
+        {
+            unsigned w = m.sheetColumns;
+            if (!w)
+                continue;
+            sheets++;
+            unsigned count = unsigned(m.xyz.size() / 6), rows = count / w;
+            check(count % w == 0 && rows > 1);
+            if (prev && m.group == prev->group)
+            {
+                ++seams;
+                check(prev->xyz.size() == m.xyz.size());
+                for (unsigned i = 0; i < 2 * rows; i++)
+                    for (unsigned k = 0; k < 3; k++)
+                        check(m.xyz[3 * i * w + k] == prev->xyz[3 * (i * w + w - 1) + k]);
+            }
+            for (auto tri : m.triangles)
+            {
+                if (tri[0] >= count || tri[1] >= count || tri[2] >= count)
+                    continue;
+                auto d = [&](int i, int j) { return m.xyz[3 * tri[i] + j] - m.xyz[3 * tri[0] + j]; };
+                double z = d(1, 0) * d(2, 1) - d(2, 0) * d(1, 1);
+                check(m.group.starts_with("pectoralis") ? z > 0 : z < 0);
+            }
+            prev = &m;
+        }
+        check(sheets == 18 && seams == 12);
+    };
+    verifySheets(neutral);
+    verifySheets(expanded);
+    for (double height : {1400., 1750., 2100.})
+        for (double width : {320., 420., 540.})
+            for (double leg : {.85, 1., 1.15})
+            {
+                BodyRecipe stress;
+                stress.dimensions.height_mm = height;
+                stress.dimensions.shoulder_mm = width;
+                stress.legs = {leg, leg};
+                stress.muscles = {{"trapezius.L", 1.6}, {"trapezius_middle.L", .5}, {"latissimus_iliac.R", 1.6}};
+                verifySheets(anatomy_geometry(stress));
+            }
     BodyRecipe r;
     r.left.muscle_mm = 15;
     auto muscle = anatomy_geometry(r);

@@ -67,6 +67,8 @@ avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb charac
 
 Use pectoralis (clavicular, sternal, costal), trapezius (upper, middle, lower), latissimus (thoracic, iliac, costal), and deltoid (anterior, lateral, posterior). Legacy group keys set defaults. Individual bundle keys override them, e.g. `--muscle deltoid.L 1.3 --muscle deltoid_posterior.L 0.9`. OBJ uses bundle names. Endpoints are sampled on the bind skeleton. Posterior rib routing covers latissimus and lower trapezius only. Other overlaps remain possible.
 
+Pectoralis, latissimus and trapezius use closed sheets with matching boundary positions and independent thickness controls. The origin and insertion lines interpolate bone anchors. The posterior sheets route over sampled ribs and scapulae in bind pose. Skin sampling uses sheet area and thickness. Deltoid retains separate lofts. Dynamic tissue contact is not simulated.
+
 ### Surface definition
 
 Use `avatelier_mannequin --definition 1 --glb character.glb` with --surface or --glb. The range is 0 to 1.5 with a default of 1. Zero disables extra relief while keeping the underlying tissue fields. Scapular, patellar and other landmarks guide local offsets. Fat attenuates these offsets before the final girth fit. This runs in bind pose only.
