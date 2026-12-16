@@ -43,3 +43,13 @@ Place optional dimensions before --left-arm and --right-arm. Each takes upper an
 
 The two leg ratios scale vertical thigh and shin spans on both sides (0.85–1.15). Torso length compensates to preserve ankle height, shoulder height and stature.
 The skeleton option emits JSON for 25 joints instead of OBJ. Parent indices are zero based. The pelvis root has parent −1. Local translations and model-space world positions are in millimetres. Divide by 1000 to align with OBJ. Suffixes .L and .R denote character sides. Skin weights are not included.
+
+## Internal geometry preview
+
+```sh
+./build/core/avatelier_mannequin --left-arm 1.15 1.05 16 4 6 --layer anatomy > anatomy.obj
+```
+
+Select bones (22 proxies), muscles (two upper arm flexors), tendons (two elbow tendons) or anatomy (all three). Omit --layer for the fitting surface. Do not combine it with --skeleton. OBJ objects identify individual parts and groups identify tissue layers. Use identical parameters to overlay the separate metre-scale exports.
+
+Each proxy is independently closed. Components may overlap. The ribcage and pelvis are envelopes. Forearms and shins each use one bone proxy. There is no tissue containment guarantee or medical validation.

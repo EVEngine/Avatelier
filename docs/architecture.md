@@ -145,3 +145,16 @@ offsets as semantic names. Changing ring layouts requires a new template ID.
   the measured arm surface plus ease rather than inferred muscle values.
 - Keep EVEngine animation bind transforms and render handles in the adapter.
   No skinning, tissue simulation or continuous joint topology is produced yet.
+
+## Internal geometry v1
+
+The optional anatomy_geometry pass resolves the same BodyRecipe as the surface.
+Each loft uses a segment-local orthonormal frame, 24 samples per elliptical ring,
+an axial fraction, two radius multipliers and a depth displacement. The first and
+last vertices are attachment endpoints. The arm belly terminates at 86 percent
+of the upper segment with a forward offset. The tendon begins at that point
+and ends at the forearm insertion. Thickness parameters change the corresponding
+part only. The fitted surface still uses its existing displacement model.
+Part-local faces are zero based. The OBJ writer rebases only emitted parts.
+Validate edge pairing, signed volume and nondegenerate faces per part. These
+checks do not establish freedom from intersections between different tissues.

@@ -1,4 +1,4 @@
-#include "avatelier/anatomy.hpp"
+#include "avatelier/geometry.hpp"
 #include <charconv>
 #include <iomanip>
 #include <iostream>
@@ -9,6 +9,7 @@ int main(int argc, char **argv)
     avatelier::BodyRecipe recipe;
     auto &d = recipe.dimensions;
     bool dump = false;
+    std::string_view layer;
     int i = 1;
     auto read = [&](double &value) {
         if (i >= argc)
@@ -26,6 +27,15 @@ int main(int argc, char **argv)
     while (i < argc)
     {
         std::string_view flag(argv[i++]);
+        if (flag == "--layer")
+        {
+            if (i >= argc)
+                return 2;
+            layer = argv[i++];
+            if (layer != "bones" && layer != "muscles" && layer != "tendons" && layer != "anatomy")
+                return 2;
+            continue;
+        }
         if (flag == "--skeleton")
         {
             dump = true;
@@ -41,7 +51,7 @@ int main(int argc, char **argv)
         {
             std::cerr << "usage: avatelier_mannequin [height shoulder chest waist hip] [--left-arm upperScale "
                          "forearmScale muscleMM tendonMM fatMM] [--right-arm ...] [--legs thighScale shinScale] "
-                         "[--skeleton]\n";
+                         "[--skeleton | --layer bones|muscles|tendons|anatomy]\n";
             return 2;
         }
         auto &c = flag == "--left-arm" ? recipe.left : recipe.right;
@@ -51,6 +61,28 @@ int main(int argc, char **argv)
     }
     try
     {
+        if (!layer.empty())
+        {
+            if (dump)
+                return 2;
+            unsigned base = 1;
+            std::cout << std::setprecision(9) << "# Avatelier internal proxies, metres, Y up\n";
+            for (auto &part : avatelier::anatomy_geometry(recipe))
+            {
+                auto group = part.tissue == avatelier::Tissue::bone     ? "bones"
+                             : part.tissue == avatelier::Tissue::muscle ? "muscles"
+                                                                        : "tendons";
+                if (layer != "anatomy" && layer != group)
+                    continue;
+                std::cout << "o " << part.name << "\ng " << group << "\n";
+                for (std::size_t j = 0; j < part.xyz.size(); j += 3)
+                    std::cout << "v " << part.xyz[j] << " " << part.xyz[j + 1] << " " << part.xyz[j + 2] << "\n";
+                for (auto t : part.triangles)
+                    std::cout << "f " << base + t[0] << " " << base + t[1] << " " << base + t[2] << "\n";
+                base += static_cast<unsigned>(part.xyz.size() / 3);
+            }
+            return std::cout ? 0 : 1;
+        }
         auto snapshot = avatelier::evaluate_body(recipe);
         if (dump)
         {

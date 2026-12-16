@@ -16,6 +16,7 @@ The current prototype generates a fitting mannequin and solves one measurement a
 - @ref dev_en
 
 @section api C++ API
+- @ref avatelier::anatomy_geometry
 - @ref avatelier::Skeleton
 - @ref avatelier::to_engine_skeleton
 - @ref avatelier::evaluate_body

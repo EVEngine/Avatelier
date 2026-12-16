@@ -62,7 +62,7 @@ After pulling changes run `git submodule update --init --recursive` again.
 After configuring the parent, run the CPU example and tests on Windows.
 
 ```powershell
-cmake --build build --config Release --target avatelier_fit_example body_tests mannequin_tests anatomy_tests skeleton_tests avatelier_evmesh
+cmake --build build --config Release --target avatelier_fit_example body_tests mannequin_tests anatomy_tests skeleton_tests geometry_tests avatelier_evmesh
 ctest --test-dir build -C Release --output-on-failure
 .\build\Release\avatelier_fit_example.exe 800
 ```
@@ -94,3 +94,4 @@ UVs or continuous joint surfaces. Do not use it as a finished animation mesh.
 Add `--legs 1.10 1.05` for symmetric thigh and shin height ratios.
 Append `--skeleton` to emit a 25-joint JSON hierarchy in mm using the same
 recipe. OBJ remains in metres. See the user guide for parent indices and units.
+Use `--layer anatomy` for closed internal geometry proxies, or select `bones`, `muscles` or `tendons` separately.
