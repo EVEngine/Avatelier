@@ -1,5 +1,5 @@
 name: Release
-run-name: "${{ github.event_name == 'release' && 'Release' || inputs.publish && 'Retry' || 'Preview' }} ${{ github.event.release.tag_name || inputs.tag }}"
+run-name: "${{ github.event_name == 'release' && 'Release' || inputs.publish && 'Retry' || 'Preview' }} ${{ github.event.release.tag_name || inputs.tag || github.sha }}"
 
 on:
   release:
@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag (vMAJOR.MINOR.PATCH)
-        required: true
+        description: Existing tag (leave empty to preview the selected commit)
+        required: false
         type: string
       publish:
         description: Retry publishing an existing pre-release
@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  group: release-${{ github.event.release.tag_name || inputs.tag || github.sha }}
   cancel-in-progress: false
 
 env:
@@ -40,6 +40,10 @@ jobs:
           PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
         run: |
           set -euo pipefail
+          if [[ -z "$TAG" && "$PUBLISH" != true ]]; then
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           sha=$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$TAG" --jq .sha)
           if [[ "$PUBLISH" == true ]]; then
@@ -82,7 +86,7 @@ jobs:
             ctest --test-dir "build/$config" -C "$config" --output-on-failure --no-tests=error
           done
       - name: Package and smoke-test extracted binaries
-        run: python3 .github/scripts/package.py "$TAG" "${{ matrix.target }}"
+        run: python3 .github/scripts/package.py "${TAG:-v0.0.0}" "${{ matrix.target }}"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: cli-${{ matrix.target }}

@@ -4,7 +4,7 @@ The standalone CLI follows EVEngine’s pre-release and validation model. A plai
 
 ## Preview
 
-Run **Actions → Release → Run workflow** on main with an existing tag such as `v0.1.0`. Leave `publish` unchecked. The three builds upload only Actions artifacts. The preview uses packaging logic from the workflow branch and builds the exact commit behind the supplied tag.
+Run **Actions → Release → Run workflow** on main with the tag blank to test the selected commit (archive version `0.0.0`), or enter an existing tag. Leave `publish` unchecked. The three builds upload only Actions artifacts. The preview uses packaging logic from the workflow branch and builds the exact commit behind the supplied tag.
 
 ## Publish
 
@@ -16,6 +16,6 @@ If validation fails, inspect the logs. To retry the same candidate, dispatch Rel
 
 ## 中文
 
-在 Actions 的 Release 页面选择 main 并输入已有标签，默认仅预演。正式发布时，从默认分支已合入的提交创建并发布 GitHub 预发布版，标签使用 v主版本.次版本.修订号。三个平台的测试、解压运行和回下载校验全部通过后自动转为正式版。仅推送标签不会发布。
+在 Actions 的 Release 页面选择 main ，标签留空验证当前提交，或输入已有标签验证该版本，默认仅预演。正式发布时，从默认分支已合入的提交创建并发布 GitHub 预发布版，标签使用 v主版本.次版本.修订号。三个平台的测试、解压运行和回下载校验全部通过后自动转为正式版。仅推送标签不会发布。
 
 重试同一预发布版时勾选 publish，会替换该预发布版的同名文件。正式版不能重发。源码有变更时请使用新标签。

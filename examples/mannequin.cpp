@@ -1,5 +1,5 @@
 #include "avatelier/character.hpp"
-#include <charconv>
+#include "parse_number.hpp"
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -17,9 +17,7 @@ int main(int argc, char **argv)
     auto read = [&](double &value) {
         if (i >= argc)
             return false;
-        std::string_view text(argv[i++]);
-        auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
-        return ec == std::errc{} && end == text.data() + text.size();
+        return parse_number(argv[i++], value);
     };
     if (i < argc && !std::string_view(argv[i]).starts_with("--"))
     {

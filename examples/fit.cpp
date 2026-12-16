@@ -1,18 +1,15 @@
 #include "avatelier/body.hpp"
 #include <array>
-#include <charconv>
+#include "parse_number.hpp"
 #include <iostream>
 #include <stdexcept>
-#include <string_view>
 
 int main(int argc, char **argv)
 {
     if (argc != 2)
         return 2;
-    std::string_view input(argv[1]);
     double target{};
-    auto [ptr, ec] = std::from_chars(input.data(), input.data() + input.size(), target);
-    if (ec != std::errc{} || ptr != input.data() + input.size())
+    if (!parse_number(argv[1], target))
         return 2;
     try
     {
