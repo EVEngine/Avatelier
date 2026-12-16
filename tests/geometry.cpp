@@ -126,6 +126,42 @@ int main()
         auto &rib = part(std::string("rib7") + tag).xyz;
         check(rib[1] - rib[rib.size() - 2] > .06);
     }
+    // Compare muscle thickness at equal distances from each attachment.
+    for (auto side : {".L", ".R"})
+    {
+        auto thickness = [&](std::string name, unsigned quarter) {
+            const auto &m = part(name + side);
+            auto w = m.sheetColumns;
+            check(w > 0);
+            auto count = m.xyz.size() / 6;
+            auto index = 3 * (((count / w - 1) * quarter / 4) * w + w / 2) + 2;
+            return std::abs(m.xyz.at(index) - m.xyz.at(index + count * 3));
+        };
+        check(thickness("latissimus_iliac", 3) > 2 * thickness("latissimus_iliac", 1));
+        check(thickness("pectoralis_sternal", 1) > thickness("pectoralis_sternal", 3));
+        check(thickness("trapezius_upper", 2) > thickness("trapezius_lower", 2));
+    }
+    // Both ends must land on vertices of their own side's bones.
+    for (auto side : {".L", ".R"})
+    {
+        auto attached = [&](std::string key, std::string origin, std::string insertion) {
+            const auto &v = part(key + side).xyz;
+            auto matches = [&](std::string bone, size_t index) {
+                const auto &b = part(bone + side).xyz;
+                for (size_t i = 0; i < b.size(); i += 3)
+                    if (v[index] == b[i] && v[index + 1] == b[i + 1] && v[index + 2] == b[i + 2])
+                        return true;
+                return false;
+            };
+            check(matches(origin, 0) && matches(insertion, v.size() - 3));
+        };
+        attached("teres_major", "scapula", "humerus");
+        for (int i = 1; i <= 8; ++i)
+        {
+            auto rib = "rib" + std::to_string(i);
+            attached("serratus_anterior_" + rib, rib, "scapula");
+        }
+    }
     BodyRecipe group;
     group.muscles = {{"pectoralis.L", 1.5}, {"pectoralis_costal.L", 1.}};
     auto expanded = anatomy_geometry(group);
@@ -145,7 +181,7 @@ int main()
         }
         verify(expanded.at(i));
     }
-    check(bundles == 24);
+    check(bundles == 42);
     // Each side of a closed band duplicates its neighbour's entire edge.
     // Check both faces under unequal gains and test projected orientation.
     auto verifySheets = [](const std::vector<AnatomyPart> &parts) {
@@ -190,7 +226,14 @@ int main()
                 stress.dimensions.shoulder_mm = width;
                 stress.legs = {leg, leg};
                 stress.muscles = {{"trapezius.L", 1.6}, {"trapezius_middle.L", .5}, {"latissimus_iliac.R", 1.6}};
-                verifySheets(anatomy_geometry(stress));
+                stress.muscles["serratus_anterior.L"] = 1.6;
+                stress.muscles["serratus_anterior_rib7.L"] = .5;
+                stress.muscles["teres_major.R"] = 1.6;
+                auto stressed = anatomy_geometry(stress);
+                verifySheets(stressed);
+                for (const auto &m : stressed)
+                    if (m.group.starts_with("serratus_anterior") || m.group.starts_with("teres_major"))
+                        verify(m);
             }
     BodyRecipe r;
     r.left.muscle_mm = 15;

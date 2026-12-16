@@ -50,7 +50,7 @@ The skeleton option emits JSON for 25 joints instead of OBJ. Parent indices are 
 ./build/core/avatelier_mannequin --left-arm 1.15 1.05 16 4 6 --layer anatomy > anatomy.obj
 ```
 
-Select bones (129 bone and cartilage proxies), muscles (58 proxies), tendons (8 tendon or ligament proxies) or anatomy (all three). Omit --layer for the fitting surface. Do not combine it with --skeleton. OBJ objects identify individual parts and groups identify tissue layers. Use identical parameters to overlay the separate metre-scale exports.
+Select bones (129 bone and cartilage proxies), muscles (76 proxies), tendons (8 tendon or ligament proxies) or anatomy (all three). Omit --layer for the fitting surface. Do not combine it with --skeleton. OBJ objects identify individual parts and groups identify tissue layers. Use identical parameters to overlay the separate metre-scale exports.
 
 Each proxy is independently closed. Components may overlap. The detailed thorax, pelvic ring and shoulder girdle are independent of smooth torso envelopes used by the skin. Forearms and shins have paired bones. Ribs use variable cross sections and twist. The curved iliac wings have separate crests. Blade fitting uses posterior rib samples at rest only. For close-ups replace bones with thorax, pelvis or scapula (left shoulder) in the atlas command and omit the optional JSON argument. There is no tissue containment guarantee or medical validation.
 
@@ -66,6 +66,8 @@ avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb charac
 ### Shoulder and chest bundles
 
 Use pectoralis (clavicular, sternal, costal), trapezius (upper, middle, lower), latissimus (thoracic, iliac, costal), and deltoid (anterior, lateral, posterior). Legacy group keys set defaults. Individual bundle keys override them, e.g. `--muscle deltoid.L 1.3 --muscle deltoid_posterior.L 0.9`. OBJ uses bundle names. Endpoints are sampled on the bind skeleton. Posterior rib routing covers latissimus and lower trapezius only. Other overlaps remain possible.
+
+Each side has one teres major and eight serratus anterior slips on ribs 1–8. For example, use `--muscle teres_major.L 1.2 --muscle serratus_anterior.L 1.1 --muscle serratus_anterior_rib6.L 0.9`. The rib-specific value overrides the group. The latissimus also follows posterior samples from both muscles in bind pose.
 
 Pectoralis, latissimus and trapezius use closed sheets with matching boundary positions and independent thickness controls. The origin and insertion lines interpolate bone anchors. The posterior sheets route over sampled ribs and scapulae in bind pose. Skin sampling uses sheet area and thickness. Deltoid retains separate lofts. Dynamic tissue contact is not simulated.
 

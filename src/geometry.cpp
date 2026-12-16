@@ -34,12 +34,14 @@ struct Section
 };
 // Parallel elliptical sections with a transverse offset. u cross v points endward.
 AnatomyPart loft(std::string name, Tissue tissue, PointMm a, PointMm b, double rx, double rz,
-                 std::initializer_list<Section> profile, PointMm bend = {})
+                 std::initializer_list<Section> profile, PointMm bend = {}, bool vertical = false)
 {
     AnatomyPart part{std::move(name), tissue, {}, {}};
     auto axis = unit(sub(b, a));
 
     auto u = unit(cross(axis, std::abs(axis.z) < .99 ? PointMm{0, 0, 1} : PointMm{0, 1, 0}));
+    if (vertical)
+        u = unit(cross(cross(axis, PointMm{0, 1, 0}), axis));
     auto v = cross(axis, u);
     constexpr unsigned n = 24;
     auto vertex = [&](PointMm p) {
@@ -258,16 +260,16 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
             throw std::logic_error("missing attachment bone: " + name);
         };
         auto local = [&](std::string name, PointMm hint) { return surface(name + suffix, hint); };
-        std::vector<PointMm> ribs;
+        std::vector<PointMm> support;
         for (const auto &bone : parts)
             if ((bone.name.starts_with("rib") || bone.name.starts_with("scapula")) && bone.name.ends_with(suffix))
             {
                 for (size_t j = 0; j < bone.xyz.size(); j += 3)
                     if (bone.xyz[j + 2] < .01)
-                        ribs.push_back({1000. * bone.xyz[j], 1000. * bone.xyz[j + 1], 1000. * bone.xyz[j + 2]});
+                        support.push_back({1000. * bone.xyz[j], 1000. * bone.xyz[j + 1], 1000. * bone.xyz[j + 2]});
             }
         auto bundle = [&](std::string group, std::string region, PointMm a, PointMm b, PointMm via, double width,
-                          double depth) {
+                          double depth, bool vertical = false) {
             std::string key = group + region + suffix;
             auto it = recipe.muscles.find(key);
             if (it == recipe.muscles.end())
@@ -292,7 +294,7 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
                               {.81, .55, .54},
                               {.9, .32, .34},
                               {.97, .16, .18}},
-                             bend);
+                             bend, vertical);
             mesh.group = group + suffix;
             parts.push_back(std::move(mesh));
         };
@@ -304,6 +306,24 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
             return surface("spinous" + std::to_string(n), offset(upper, 6, -23 * (n - 1) - 24, -100));
         };
         auto ridge = [&](double t) { return local("scapular_spine", add(g.medial, sub(g.acromion, g.medial), t)); };
+        // Route eight separate slips around the lateral rib wall. The lower
+        // slips converge towards the inferior angle on the costal face.
+        for (int rib = 1; rib <= 8; ++rib)
+        {
+            auto id = std::to_string(rib);
+            auto sideWall = local("rib" + id, offset(spine(rib), 190, -40, 90));
+            auto origin = local("rib" + id, offset(sideWall, -8, -20, 55));
+            double along = std::min(1., .18 * (rib - 1));
+            auto target = add(g.medial, sub(g.inferior, g.medial), along);
+            auto insertion = local("scapula", offset(target, rib >= 6 ? (8 - rib) * 6 : -8,
+                                                         rib == 1 ? 32 : 0, 14));
+            auto via = offset(sideWall, 7, .36 * (insertion.y - sideWall.y) / scale, -24);
+            bundle("serratus_anterior", "_rib" + id, origin, insertion, via, rib < 4 ? 15 : 16, 5, true);
+        }
+        auto teresOrigin = local("scapula", offset(g.inferior, 14, 15, -12));
+        auto teresEnd = hum(.23, -21, 10);
+        bundle("teres_major", "", teresOrigin, teresEnd, offset(g.glenoid, -14, -68, -40), 20, 11);
+
         auto chestPoint = pos("chest");
         // A fan is bounded by four fibre paths. Adjacent bands sample
         // exactly the same two-sided edge even under separate gain controls.
@@ -329,6 +349,8 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
                 p.z += face * scale * f.arch * 4 * t * (1 - t);
                 p.y -= scale * f.drop * 4 * t * (1 - t);
                 p.x -= (left ? 1 : -1) * scale * f.inset * 4 * t * (1 - t);
+                if (!back && j == 3)
+                    p.y -= scale * 65 * t * t * (1 - t) * (1 - t);
                 return p;
             };
             for (int band = 0; band < 3; ++band)
@@ -344,19 +366,55 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
                     {
                         double t = double(i) / (rows - 1), belly = 4 * t * (1 - t);
                         auto a = path(band, t), b = path(band + 1, t);
+                        // Smooth depth by projected distance without folding the attachment grid.
+                        auto tangent = [&](int k) {
+                            if (k == 0 || k == 3)
+                                return sub(b, a);
+                            auto before = sub(path(k, t), path(k - 1, t));
+                            auto after = sub(path(k + 1, t), path(k, t));
+                            double l = std::hypot(before.x, before.y);
+                            double r = std::hypot(after.x, after.y);
+                            return add({}, add(before, after), (k == band ? r : l) / std::max(1e-6, l + r));
+                        };
+                        auto da = sub(tangent(band), sub(b, a));
+                        auto db = sub(tangent(band + 1), sub(b, a));
                         for (unsigned j = 0; j < cols; j++)
                         {
                             double u = double(j) / (cols - 1);
                             auto p = j == cols - 1 ? b : add(a, sub(b, a), u);
+                            p.z += u * (1 - u) * ((1 - u) * da.z - u * db.z);
                             double across = (band + u) / 3., edge = 4 * across * (1 - across);
                             double local = 4 * u * (1 - u);
-                            double height = scale * (1.6 + depth * belly * (.21 + .79 * edge) *
-                                                               (.96 + .04 * local + (gain - 1) * local * local));
+                            // The gain adjustment and its first derivative vanish at shared boundaries.
+                            double field = belly * (.14 + .86 * edge);
+                            if (!back)
+                            {
+                                // Pull the deep sternal fibres behind the clavicular lip near the arm.
+                                double fold = std::exp(-60 * (t - .79) * (t - .79));
+                                p.z -= scale * 9 * fold * across * belly;
+                                field *= (1.32 - .76 * t) * (.78 + .47 * across);
+                            }
+                            if (group == "latissimus")
+                            {
+                                // Broad thin lumbar sheet thickens into the posterior axillary fold.
+                                double fold = std::exp(-21 * (t - .76) * (t - .76));
+                                field = belly * (.10 + .38 * t + 1.52 * fold) *
+                                        (.28 + .72 * edge + .46 * across);
+                            }
+                            if (group == "trapezius")
+                            {
+                                // Keep the central aponeurosis shallow and soften the inferior tail.
+                                double neck = std::exp(-12 * (across - .20) * (across - .20));
+                                double medial = std::clamp(std::abs(p.x) / (45 * scale), 0., 1.);
+                                field = belly * (.18 + .82 * medial * medial * (3 - 2 * medial)) *
+                                        (.34 + .61 * edge + .75 * neck);
+                            }
+                            double height = scale * (1.3 + depth * field * (1 + (gain - 1) * local * local));
                             double base = p.z;
                             if (back && i > 0 && i + 1 < rows)
                             {
                                 double wall = 1e6;
-                                for (auto q : ribs)
+                                for (auto q : support)
                                 {
                                     auto d = sub(p, q);
                                     wall = std::min(wall, q.z + (d.x * d.x + d.y * d.y) / (58 * scale) - 4 * scale);
@@ -399,18 +457,18 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
         auto insertion = [&](PointMm top, PointMm bottom, double t) { return add(top, sub(bottom, top), t); };
         auto pecTop = hum(.07, 2, 22), pecEnd = hum(.42, 2, 25);
         fan("pectoralis", {"clavicular", "sternal", "costal"},
-            {{{clav(.46), pecTop, 41, 2},
-              {surface("manubrium", offset(chestPoint, 15, 113, 88)), insertion(pecTop, pecEnd, .34), 53, 6},
-              {surface("sternum", offset(chestPoint, 13, 28, 108)), insertion(pecTop, pecEnd, .7), 46, 13},
-              {local("cartilage6", offset(chestPoint, 35, -12, 112)), pecEnd, 41, 18}}},
+            {{{clav(.46), pecTop, 33, 2},
+              {surface("manubrium", offset(chestPoint, 15, 113, 88)), insertion(pecTop, pecEnd, .34), 49, 6},
+              {surface("sternum", offset(chestPoint, 13, 28, 108)), insertion(pecTop, pecEnd, .7), 50, 13},
+              {local("cartilage6", offset(chestPoint, 35, -12, 112)), pecEnd, 44, 18}}},
             22, false);
         auto root = local("scapular_spine", offset(g.medial, 22, -6, -5));
         auto distal = local("scapular_spine", offset(g.medial, 42, -15, 3));
         fan("trapezius", {"upper", "middle", "lower"},
-            {{{surface("skull", offset(pos("head"), 9, 8, -70)), clav(.96), 28, 39, 11},
-              {spine(1), ridge(.83), 27, -6, 2},
-              {spine(5), root, 15, -(root.y - spine(5).y) / scale * .25, 3},
-              {spine(12), distal, 12, 1, 2}}},
+            {{{surface("skull", offset(pos("head"), 9, 8, -70)), clav(.96), 24, 58, 12},
+              {spine(1), ridge(.83), 21, -6, 2},
+              {spine(5), root, 16, -(root.y - spine(5).y) / scale * .25, 3},
+              {spine(12), distal, 20, 1, 2}}},
             15, true);
         // The inferior edge follows the iliac crest and ascends beside rib 10.
         auto latTop = hum(.07, -18, 10), latEnd = hum(.42, -22, 12);
@@ -418,11 +476,17 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
         auto lateral = crest(89, -24);
         auto lowerRib = local("rib10", offset(pos("lumbar"), 134, 73, -10));
         double pull = (left ? 1 : -1) * (.5 * (lateral.x + latEnd.x) - lowerRib.x) / scale;
+        // Use only the posterior part of the new layer as a bed for the lat.
+        for (const auto &m : parts)
+            if (m.group == "teres_major" + suffix || m.group == "serratus_anterior" + suffix)
+                for (size_t j = 0; j < m.xyz.size(); j += 3)
+                    if (m.xyz[j + 2] < 0)
+                        support.push_back({1000. * m.xyz[j], 1000. * m.xyz[j + 1], 1000. * m.xyz[j + 2]});
         fan("latissimus", {"thoracic", "iliac", "costal"},
-            {{{spine(7), latTop, 48, -25, 6},
+            {{{spine(7), latTop, 43, -25, 6},
               {spine(12), insertion(latTop, latEnd, .34), 44, -14, 11},
-              {crest(42, -80), insertion(latTop, latEnd, .71), 44, 4, .42 * pull},
-              {lateral, latEnd, 32, 9, .72 * pull}}},
+              {crest(42, -80), insertion(latTop, latEnd, .71), 36, 4, .42 * pull},
+              {lateral, latEnd, 40, 9, .72 * pull}}},
             16, true);
         auto tuberosity = hum(.45, 22, 0);
         bundle("deltoid", "_anterior", clav(.82), tuberosity, offset(arm.shoulder, 28, -53, 47), 29, 18);
