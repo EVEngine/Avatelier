@@ -1,0 +1,87 @@
+# Avatelier architecture · draft 1
+
+Avatelier turns an editable character recipe into measured body geometry,
+fitted garment parts and a validation report. The first deliverable is a
+single reproducible fit. Neither a renderer nor an LLM should be required
+to test the numerical core.
+
+## Ownership and dependency direction
+
+| Layer | Owns | Inputs → outputs |
+| --- | --- | --- |
+| Agent frontend (planned) | CLI, MCP, JSON diagnostics, revision checks | request → shared application command |
+| Character service (planned) | recipe validation, build order, cached results | recipe + pinned assets → revision |
+| Body (prototype) | semantic landmarks, measurements, fit constraints | rest-shape positions → measured millimetres and residuals |
+| Pattern (planned) | ease, panel outlines, seam pairs, notches, grain | measured body + design → flat panels in mm |
+| Fit and validation (planned) | initial placement, layer order, pose suite, acceptance criteria | panels + body → garment mesh and diagnostics |
+| EVEngine adapter (compile checked) | mesh access, later skeleton, cloth, rendering, export | engine objects ↔ owned snapshots |
+
+The core never retains engine pointers. Use one isolated working mesh per fit.
+Keep garment terminology outside EVEngine. Add reusable constraints to the
+engine only when the existing solver cannot express them.
+
+## Proposed recipe, not yet a parser
+
+```json
+{
+  "schema": 1,
+  "template": "demo-body@1",
+  "pose": "bind",
+  "targets_mm": {"waist": 800},
+  "locked_weights": {},
+  "outfit": [{"pattern": "waistband@1", "ease_mm": 20}]
+}
+```
+
+A template must bind its mesh digest, vertex ordering, units, bind pose,
+skeleton identity, ordered rings, morph names, valid ranges and response
+directions together. Reject a topology mismatch before indexing. Import
+positions in metres, Y up. Fit on the unposed body without clothes or hair.
+A ring follows the authored vertex path including the closing edge. It is
+not a horizontal plane cut. Never infer a waist from a bounding box.
+
+Store author intent separately from resolved weights. Reject a locked driver
+that also has a target. Validate monotonicity when authoring templates.
+The current bisection solver supports a single monotone driver in [0, 1],
+with 0.1 mm default tolerance and up to 32 midpoint evaluations. Residual
+is measured minus requested. An unreachable target returns an endpoint
+with non-success status. A precision limit is distinct from an impossible
+range. Never silently commit either result. Coupled measurements need a
+bounded multi-variable solve with residuals for every target.
+
+## First end-to-end acceptance case
+
+1. Import a licensed body with a named waist morph, known vertex loop and
+   documented scale. Verify neutral and endpoint measurements independently.
+2. On an exclusive mesh call fit_mesh_ring. The adapter reads CPU positions
+   with Mesh::computeMorphedPositions and restores the input weight on exit.
+   GPU dirty state may change. Commit a successful weight separately, then
+   measure the committed state again before any downstream job.
+3. A measured 800 mm waist plus 20 mm ease gives an 820 mm finished band.
+   Seam allowance extends the cut outline only. Preserve panel coordinates
+   for UVs. Reject mismatched seam directions or lengths before simulation.
+4. Place the band around the waist, triangulate, then use ClothModel and
+   Cloth3D. Verify rest lengths survive placement before testing contact.
+   Report strain, penetration depth and failed pose by part. Add layered
+   garments only after a single band passes.
+5. Changing body weights invalidates measurements, skeleton fit, panels,
+   drape and pose reports. A material colour edit invalidates preview only.
+   For skeleton changes clone AnimSkeleton, update bind-local transforms,
+   rebuild inverse binds and verify neutral skinning before animation tests.
+
+## Agent contract (planned)
+
+Expose inspect, fit, validate and export through one versioned service.
+Each mutation requires the input revision. Return measured values, units,
+residuals, part identifiers and a new revision on success. Reject stale
+requests. The same recipe and asset revisions must reproduce measurements
+within tolerance. Do not promise bitwise GPU determinism.
+
+## Current boundary
+
+The executable uses a synthetic square ring. The EVEngine adapter compiles
+against real headers, but is not linked into that example. The next milestone
+is a native integration test with a real mesh and both success and rollback
+cases. The engine superbuild currently produces object targets in a separate
+CMake graph. Integrate a native host in that graph or expose an explicit
+linkable engine target before shipping a CLI. Do not glob object files.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Avatelier LANGUAGES NONE)
+project(Avatelier LANGUAGES CXX)
 
 include(ExternalProject)
 set(engine "${CMAKE_CURRENT_SOURCE_DIR}/third_party/EVEngine")
@@ -68,3 +68,29 @@ add_custom_target(check_modules
             "-Dexpected=${modules}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckModules.cmake"
     DEPENDS avatelier_engine-configure
     VERBATIM)
+
+add_library(avatelier_body STATIC src/body.cpp)
+target_include_directories(avatelier_body PUBLIC include)
+target_compile_features(avatelier_body PUBLIC cxx_std_20)
+
+# Compile the adapter against the pinned engine headers. Final native host
+# linkage is separate from the standalone numerical example.
+add_library(avatelier_evmesh OBJECT src/evmesh.cpp)
+add_dependencies(avatelier_evmesh avatelier_engine-configure)
+target_include_directories(avatelier_evmesh PRIVATE
+    "${engine}/src/engine" "${engine}/src/modules" "${engine}/third-party/glm")
+target_link_libraries(avatelier_evmesh PRIVATE avatelier_body)
+
+add_executable(avatelier_fit_example examples/fit.cpp)
+target_link_libraries(avatelier_fit_example PRIVATE avatelier_body)
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(body_tests tests/body.cpp)
+    target_link_libraries(body_tests PRIVATE avatelier_body)
+    add_test(NAME body COMMAND body_tests)
+    add_test(NAME fit_example COMMAND avatelier_fit_example 800)
+    set_tests_properties(fit_example PROPERTIES PASS_REGULAR_EXPRESSION "measured_mm.:800")
+endif()
+if(MSVC)
+    target_compile_options(avatelier_evmesh PRIVATE /utf-8)
+endif()

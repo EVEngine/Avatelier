@@ -1,8 +1,7 @@
 # Avatelier
 
 An open-source toolkit for AI agents to create game characters and design clothes.
-This repository currently contains the EVEngine source build integration.
-There is no character generator or CLI yet.
+See [architecture](docs/architecture.md) for the design and prototype scope.
 
 ## Build
 
@@ -39,3 +38,17 @@ The Git submodule records the exact EVEngine commit. No EVEngine SDK is needed.
 For engine work create a branch inside third_party/EVEngine before committing.
 Publish engine changes upstream before recording a new Git pointer in Avatelier.
 After pulling changes run `git submodule update --init --recursive` again.
+
+## Body fitting prototype
+
+After configuring the parent, run the CPU example and tests on Windows.
+
+```powershell
+cmake --build build --config Release --target avatelier_fit_example body_tests avatelier_evmesh
+ctest --test-dir build -C Release --output-on-failure
+.\build\Release\avatelier_fit_example.exe 800
+```
+
+The argument is the target circumference in millimetres. A synthetic square
+ring spans 600–1000 mm. Exit codes are 0 for a match, 1 for an unmet target
+and 2 for invalid input. The EVEngine mesh adapter is compiled separately.
