@@ -1,4 +1,5 @@
 #include "avatelier/character.hpp"
+#include "relief.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -364,6 +365,7 @@ void Cage::finish(const BodyRecipe &recipe)
         }
     }
     std::vector<Pad> pads;
+    detail::Relief relief(out.skeleton, recipe);
     auto fat = recipe.fat;
     double scale = recipe.dimensions.height_mm / 1750.;
     auto pad = [&](std::string name, P center, P radii, double extra = 0) {
@@ -453,6 +455,7 @@ void Cage::finish(const BodyRecipe &recipe)
                         ramp((p.y / recipe.dimensions.height_mm - .60) / .09) *
                         ramp((.80 - p.y / recipe.dimensions.height_mm) / .055);
         double shift = (lo + thickness) * (1 - .94 * socket) * ramp((recipe.dimensions.height_mm - p.y) / 24);
+        shift += recipe.definition * relief.offset(p, n[i], thickness) * (1 - .45 * socket);
         if (p.x * n[i].x < 0 && p.y < pos("pelvis").y)
             shift = std::min(shift, .7 * side / std::abs(n[i].x));
         vertex.p = plus(p, mul(n[i], shift));
@@ -584,6 +587,8 @@ std::array<double, 3> measure_girths(const Character &m)
 }
 Character build_character(const BodyRecipe &recipe)
 {
+    if (!(recipe.definition >= 0 && recipe.definition <= 1.5))
+        throw std::invalid_argument("definition outside [0,1.5]");
     Cage cage(evaluate_body(recipe).skeleton);
     cage.construct(recipe);
     cage.refine();

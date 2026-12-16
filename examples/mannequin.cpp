@@ -62,6 +62,12 @@ int main(int argc, char **argv)
             dump = true;
             continue;
         }
+        if (flag == "--definition")
+        {
+            if (!read(recipe.definition))
+                return 2;
+            continue;
+        }
         if (flag == "--legs")
         {
             if (!read(recipe.legs.thigh_scale) || !read(recipe.legs.shin_scale))
@@ -72,7 +78,8 @@ int main(int argc, char **argv)
         {
             std::cerr << "usage: avatelier_mannequin [height shoulder chest waist hip] [--left-arm upperScale "
                          "forearmScale muscleMM tendonMM fatMM] [--right-arm ...] [--legs thighScale shinScale] "
-                         "[--muscle name scale] [--fat region mm] [--surface | --glb file | --skeleton | --layer "
+                         "[--muscle name scale] [--fat region mm] [--definition gain] [--surface | --glb file | "
+                         "--skeleton | --layer "
                          "bones|muscles|tendons|anatomy]\n";
             return 2;
         }
@@ -107,7 +114,7 @@ int main(int argc, char **argv)
                 std::cout << "f " << t[0] + 1 << " " << t[1] + 1 << " " << t[2] + 1 << "\n";
             return std::cout ? 0 : 1;
         }
-        if (!recipe.fat.empty() || (!recipe.muscles.empty() && layer.empty()))
+        if (recipe.definition != 1 || !recipe.fat.empty() || (!recipe.muscles.empty() && layer.empty()))
             return 2;
         if (!layer.empty())
         {

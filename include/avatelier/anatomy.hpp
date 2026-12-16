@@ -22,6 +22,8 @@ struct BodyRecipe
     std::map<std::string, double> muscles;
     /// Regional additional subcutaneous thickness in mm. Valid range 0 to 25.
     std::map<std::string, double> fat;
+    /// Landmark relief gain on the continuous skin only, from 0 to 1.5.
+    double definition = 1;
 };
 /// Bind-space landmarks in mm and index loops into the owning snapshot.
 struct ArmSnapshot

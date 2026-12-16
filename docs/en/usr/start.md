@@ -62,3 +62,7 @@ Use --surface for a unified OBJ or --glb for a 25-joint skin with inverse bind m
 avatelier_mannequin --surface > skin.obj
 avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb character.glb
 ```
+
+### Surface definition
+
+Use `avatelier_mannequin --definition 1 --glb character.glb` with --surface or --glb. The range is 0 to 1.5 with a default of 1. Zero disables extra relief while keeping the underlying tissue fields. Scapular, patellar and other landmarks guide local offsets. Fat attenuates these offsets before the final girth fit. This runs in bind pose only.

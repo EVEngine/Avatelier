@@ -172,6 +172,29 @@ int main()
     auto girths = measure_girths(m);
     require(std::abs(girths[0] - 960) < .1 && std::abs(girths[1] - 800) < .1 && std::abs(girths[2] - 980) < .1,
             "surface girths");
+    recipe.definition = 0;
+    auto smooth = build_character(recipe);
+    recipe.definition = 1.5;
+    auto defined = build_character(recipe);
+    require(defined.triangles == smooth.triangles && defined.positions != smooth.positions, "definition control");
+    auto sizes = measure_girths(defined);
+    for (int j = 0; j < 3; j++)
+        require(std::abs(sizes[j] - girths[j]) < .2, "definition changed girths");
+    for (double angle : {0., 90.})
+        validate_pose(defined, angle);
+    for (double value : {-.01, 1.51})
+    {
+        recipe.definition = value;
+        try
+        {
+            build_character(recipe);
+            return 1;
+        }
+        catch (const std::invalid_argument &)
+        {
+        }
+    }
+    recipe.definition = 1;
     int groups = 0;
     for (auto &part : anatomy_geometry({}))
         if (part.tissue == Tissue::muscle)

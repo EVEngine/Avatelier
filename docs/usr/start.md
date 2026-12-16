@@ -65,3 +65,7 @@ OBJ 以米为单位，Y 轴朝上，正 Z 朝前。导入后默认身高应为 1
 avatelier_mannequin --surface > skin.obj
 avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb character.glb
 ```
+
+### 骨肌轮廓
+
+使用 `avatelier_mannequin --definition 1 --glb character.glb` 调整体表。该参数仅适用于 --surface 和 --glb，范围为 0 到 1.5，默认 1。0 关闭附加轮廓，保留原有肌肉与脂肪场。肩胛、髌骨等标志点决定作用区域，局部脂肪减弱起伏，最后再校正三围。仅在绑定姿态计算。
