@@ -1,0 +1,27 @@
+# Generate a fitting mannequin {#user_en}
+
+Use CMake 3.24+ and a C++20 compiler. From the repository root with Ninja and a POSIX shell run
+
+```sh
+cmake -S . -B build/core -G Ninja -DAVATELIER_WITH_EVENGINE=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build/core
+ctest --test-dir build/core --output-on-failure
+./build/core/avatelier_mannequin 1750 420 960 800 980 > body.obj
+./build/core/avatelier_fit_example 800
+```
+
+For Visual Studio omit -G Ninja, build with --config Release, run CTest with -C Release and look in build/core/Release. Use PowerShell 7.4+ or cmd for OBJ redirection.
+
+| Argument in mm | Default | Range |
+| --- | ---: | ---: |
+| Height | 1750 | 1400–2100 |
+| Shoulder span excluding arms | 420 | 320–540 |
+| Chest | 960 | 700–1300 |
+| Waist | 800 | 550–1250 |
+| Hip | 980 | 750–1350 |
+
+Supply all five arguments in order or omit all five. The default OBJ is 1.75 metres tall, Y up, +Z forward. Six closed shells overlap at the joints. There is no rig, UV layout or finger geometry. Independent input bounds do not guarantee plausible proportions.
+
+The fit example measures a separate 600–1000 mm square ring. It does not read the OBJ.
+Exit codes are 0 for a match, 1 for a missed target and 2 for invalid input.
+For 1100 mm expect a measured 1000 mm and a residual of −100 mm.

@@ -1,0 +1,23 @@
+/**
+@mainpage Avatelier
+游戏角色与服装设计工具 · Character and garment authoring
+
+当前原型可以生成固定拓扑人台、测量围度并求解单个形变权重。
+The current prototype generates a fitting mannequin and solves one measurement at a time.
+
+@section chinese 中文
+- @ref user_zh
+- @ref anatomy_zh
+- @ref dev_zh
+
+@section english English
+- @ref user_en
+- @ref anatomy_en
+- @ref dev_en
+
+@section api C++ API
+- @ref avatelier::mannequin
+- @ref avatelier::circumference_mm
+- @ref avatelier::fit_channel
+- @ref avatelier::fit_mesh_ring
+*/

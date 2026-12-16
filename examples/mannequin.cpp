@@ -3,6 +3,7 @@
 #include <charconv>
 #include <iomanip>
 #include <iostream>
+#include <stdexcept>
 #include <string_view>
 int main(int argc, char **argv)
 {
