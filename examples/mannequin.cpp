@@ -9,6 +9,7 @@ int main(int argc, char **argv)
 {
     avatelier::BodyRecipe recipe;
     auto &d = recipe.dimensions;
+    bool fatMap = false;
     bool dump = false, surface = false;
     std::string glb;
     std::string_view layer;
@@ -29,6 +30,12 @@ int main(int argc, char **argv)
     while (i < argc)
     {
         std::string_view flag(argv[i++]);
+        if (flag == "--fat-map")
+        {
+            fatMap = true;
+            surface = true;
+            continue;
+        }
         if (flag == "--surface")
         {
             surface = true;
@@ -76,11 +83,12 @@ int main(int argc, char **argv)
         }
         if (flag != "--left-arm" && flag != "--right-arm")
         {
-            std::cerr << "usage: avatelier_mannequin [height shoulder chest waist hip] [--left-arm upperScale "
-                         "forearmScale muscleMM tendonMM fatMM] [--right-arm ...] [--legs thighScale shinScale] "
-                         "[--muscle name scale] [--fat region mm] [--definition gain] [--surface | --glb file | "
-                         "--skeleton | --layer "
-                         "bones|muscles|tendons|anatomy]\n";
+            std::cerr
+                << "usage: avatelier_mannequin [height shoulder chest waist hip] [--left-arm upperScale "
+                   "forearmScale muscleMM tendonMM fatMM] [--right-arm ...] [--legs thighScale shinScale] "
+                   "[--muscle name scale] [--fat region mm] [--definition gain] [--surface | --fat-map | --glb file | "
+                   "--skeleton | --layer "
+                   "bones|muscles|tendons|anatomy]\n";
             return 2;
         }
         auto &c = flag == "--left-arm" ? recipe.left : recipe.right;
@@ -108,6 +116,9 @@ int main(int argc, char **argv)
                 return file ? 0 : 1;
             }
             std::cout << std::setprecision(9);
+            if (fatMap)
+                for (auto value : m.fat_mm)
+                    std::cout << "# fat_mm " << value << "\n";
             for (auto p : m.positions)
                 std::cout << "v " << p[0] << " " << p[1] << " " << p[2] << "\n";
             for (auto t : m.triangles)

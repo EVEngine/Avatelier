@@ -169,6 +169,36 @@ int main()
             require(m.positions[i] == soft.positions[i], "fat escaped region");
     validate_pose(soft, 0);
     recipe.fat.clear();
+    recipe.fat = {{"base", 0}};
+    auto lean = build_character(recipe);
+    for (auto x : lean.fat_mm)
+        require(x == 0, "unexpected baseline");
+    recipe.fat["outer_thigh.L"] = 25;
+    auto thigh = build_character(recipe);
+    double peak = 0;
+    for (size_t i = 0; i < count; i++)
+    {
+        auto p = lean.positions[i];
+        if (p[0] < 0 || p[1] < .55 || p[1] > 1.0)
+            require(thigh.fat_mm[i] == 0, "thigh isolation");
+        peak = std::max(peak, double(thigh.fat_mm[i]));
+    }
+    require(peak > 10, "inactive lateral thigh");
+    recipe.fat = {{"base", 0}, {"lower_abdomen", 25}};
+    auto lower = build_character(recipe);
+    recipe.fat = {{"base", 0}, {"upper_abdomen", 25}};
+    auto upper = build_character(recipe);
+    auto centerY = [](const Character &c) {
+        double sum = 0, weight = 0;
+        for (size_t i = 0; i < c.positions.size(); ++i)
+        {
+            sum += c.positions[i][1] * c.fat_mm[i];
+            weight += c.fat_mm[i];
+        }
+        return sum / weight;
+    };
+    require(centerY(upper) > centerY(lower) + .06, "abdomen separation");
+    recipe.fat.clear();
     auto girths = measure_girths(m);
     require(std::abs(girths[0] - 960) < .1 && std::abs(girths[1] - 800) < .1 && std::abs(girths[2] - 980) < .1,
             "surface girths");

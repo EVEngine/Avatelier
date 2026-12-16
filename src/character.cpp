@@ -313,12 +313,6 @@ struct Kernel
     double strength;
     int side;
 };
-struct Pad
-{
-    P center, radii;
-    double amount;
-    int side;
-};
 void Cage::finish(const BodyRecipe &recipe)
 {
     auto normals = [&]() {
@@ -364,59 +358,84 @@ void Cage::finish(const BodyRecipe &recipe)
                                    part.name.ends_with(".L") ? 1 : -1});
         }
     }
-    std::vector<Pad> pads;
     detail::Relief relief(out.skeleton, recipe);
     auto fat = recipe.fat;
     double scale = recipe.dimensions.height_mm / 1750.;
-    auto pad = [&](std::string name, P center, P radii, double extra = 0) {
-        double amount = extra;
-        if (auto it = fat.find(name); it != fat.end())
-        {
-            if (!(it->second >= 0 && it->second <= 25))
-                throw std::invalid_argument("fat outside [0,25]: " + name);
-            amount += it->second;
-            fat.erase(it);
-        }
-        if (amount > 0)
-            pads.push_back({center, mul(radii, scale), amount,
-                            name.ends_with(".L")   ? 1
-                            : name.ends_with(".R") ? -1
-                                                   : 0});
+    auto take = [&](std::string name, double fallback = 0.) {
+        auto it = fat.find(name);
+        if (it == fat.end())
+            return fallback;
+        double value = it->second;
+        if (!(value >= 0 && value <= 25))
+            throw std::invalid_argument("fat outside [0,25]: " + name);
+        fat.erase(it);
+        return value;
     };
-    auto shift = [&](P p, double z) {
-        p.z += z * scale;
-        return p;
-    };
-    pad("abdomen", shift(pos("lumbar"), 105), {205, 235, 130});
-    pad("chest", shift(pos("chest"), 100), {240, 160, 125});
-    pad("back", shift(pos("chest"), -90), {245, 265, 120});
-    pad("hips", shift(pos("pelvis"), -92), {260, 180, 144});
-    for (int sign : {1, -1})
+    // Regional gains in mm. The baseline is an artistic profile, not a body-fat percentage.
+    double base = take("base", 5 * scale), abdomen = take("abdomen"), upper = take("upper_abdomen"),
+           lower = take("lower_abdomen"), flanks = take("flanks"), chest = take("chest"), back = take("back"),
+           hips = take("hips");
+    struct LimbFat
     {
-        std::string tag = sign > 0 ? ".L" : ".R";
-        auto segment = [&](std::string key) { return out.skeleton.attachment(key + tag, .5); };
-        pad("arm" + tag, segment("elbow"), {150, 195, 140}, sign > 0 ? recipe.left.fat_mm : recipe.right.fat_mm);
-        pad("thigh" + tag, segment("knee"), {150, 290, 170});
-        pad("calf" + tag, segment("ankle"), {122, 210, 134});
-    }
+        double arm, thigh, calf, outer, inner, glute;
+        int shoulder, elbow, hip, knee;
+    };
+    auto limb = [&](std::string tag, double extra) {
+        return LimbFat{take("arm" + tag) + extra, take("thigh" + tag),       take("calf" + tag),
+                       take("outer_thigh" + tag), take("inner_thigh" + tag), take("glute" + tag),
+                       ids.at("shoulder" + tag),  ids.at("elbow" + tag),     ids.at("hip" + tag),
+                       ids.at("knee" + tag)};
+    };
+    auto left = limb(".L", recipe.left.fat_mm), right = limb(".R", recipe.right.fat_mm);
     if (!fat.empty())
         throw std::invalid_argument("unknown fat region: " + fat.begin()->first);
+    auto bell = [](double x, double center, double radius) {
+        double t = (x - center) / radius;
+        double q = std::max(0., 1 - t * t);
+        return q * q;
+    };
+    auto y = [&](int joint) { return out.skeleton.joints.at(joint).world_mm.y; };
+    double ankleY = pos("ankle.L").y;
+    double waistY = pos("lumbar").y, hipY = pos("pelvis").y, chestY = pos("chest").y;
+    auto layer = [&](const Vertex &vertex, P normal) {
+        auto p = vertex.p;
+        const auto &w = vertex.w;
+        const auto &l = p.x >= 0 ? left : right;
+        double front = std::max(0., normal.z), rear = std::max(0., -normal.z);
+        double lateral = normal.x * (p.x >= 0 ? 1 : -1);
+        double outside = std::max(0., lateral), inside = std::max(0., -lateral);
+        double trunk = w[0] + w[1] + w[2] + w[3];
+        // Map longitudinal profiles onto each character's own landmarks.
+        double t = (p.y - waistY) / (p.y > waistY ? chestY - waistY : waistY - hipY);
+        double belly = front * front *
+                       ((.55 * base + .55 * abdomen + upper) * bell(t, .39, .97) +
+                        (1.4 * base + abdomen + lower) * bell(t, -.49 + .19 * outside, 1.13));
+        double flank = (.85 * base + .45 * abdomen + .25 * back + flanks) * bell(t, -.33, 1.15) * outside * outside *
+                       (1 - .6 * front);
+        double pec = (.65 * base + chest) * bell(t, 1.02, .69) * front * (.45 + .55 * outside);
+        double dorsal = (.6 * base + back) * bell(t, .75, 1.42) * rear * (.42 + .58 * outside);
+        double value = trunk * (belly + flank + pec + dorsal + (.32 * base + .19 * back) * rear * bell(t, -.35, 1.15));
+        double x = std::abs(p.x) / scale;
+        value += (trunk + w[l.hip]) * (1.5 * base + hips + l.glute) * bell(t, -1.17, 1.12) *
+                 (rear * bell(x, 83, 116) + .52 * outside * bell(x, 163, 92));
+        double armT = (y(l.shoulder) - p.y) / (y(l.shoulder) - y(l.elbow));
+        double thighT = (y(l.hip) - p.y) / (y(l.hip) - y(l.knee));
+        double calfT = (y(l.knee) - p.y) / (y(l.knee) - ankleY);
+        double arm = w[l.shoulder] + w[l.elbow];
+        double leg = w[l.hip] + w[l.knee];
+        value += arm * (.8 * base + l.arm) * bell(armT, .54, .5) * (.23 + .68 * rear + .16 * inside);
+        value += leg * ((base + l.thigh) * bell(thighT, .38, .56) * (.29 + .25 * front + .32 * rear) +
+                        (.8 * base + .56 * l.thigh + l.outer) * bell(thighT, .22, .52) * outside * outside +
+                        (.55 * base + .42 * l.thigh + l.inner) * bell(thighT, .34, .36) * inside * inside);
+        value += leg * (.48 * base + l.calf) * bell(calfT, .4, .46) * (.12 + .65 * rear + .32 * inside);
+        // Smoothly bound overlapping pads.
+        return 38. * std::tanh(value / 38.);
+    };
     for (Id i = 0; i < v.size(); i++)
     {
         auto &vertex = v[i];
         P p = vertex.p;
-        double thickness = 0;
-        for (auto &pad : pads)
-        {
-            if (pad.side * p.x < 0)
-                continue;
-            auto q = sub(p, pad.center);
-            q.x /= pad.radii.x;
-            q.y /= pad.radii.y;
-            q.z /= pad.radii.z;
-            double k = std::max(0., 1 - dot(q, q));
-            thickness += pad.amount * k * k;
-        }
+        double thickness = layer(vertex, n[i]);
         out.fat_mm.push_back(float(thickness));
         auto field = [&](double distance) {
             P sample = plus(p, mul(n[i], distance));
@@ -539,7 +558,8 @@ void Cage::finish(const BodyRecipe &recipe)
                 ++j;
             double t = (levels[j] - p.y) / (levels[j] - levels[j + 1]);
             t = t * t * (3 - 2 * t);
-            double change = mask * ((1 - t) * delta[j] + t * delta[j + 1]);
+            double change =
+                mask * (1. - .28 * std::tanh(out.fat_mm[i] / 16.)) * ((1 - t) * delta[j] + t * delta[j + 1]);
             double chest = std::clamp((p.y - levels[2]) / (levels[1] - levels[2]), 0., 1.);
             p.x *= 1 + change * (1 - .65 * chest);
             p.z *= 1 + change * (1 + .65 * chest);

@@ -66,3 +66,7 @@ avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb charac
 ### Surface definition
 
 Use `avatelier_mannequin --definition 1 --glb character.glb` with --surface or --glb. The range is 0 to 1.5 with a default of 1. Zero disables extra relief while keeping the underlying tissue fields. Scapular, patellar and other landmarks guide local offsets. Fat attenuates these offsets before the final girth fit. This runs in bind pose only.
+
+### Regional fat and anatomy inspection
+
+Fat controls are artistic gains in mm (0–25). The default base is 5 at 1750 mm and scales with height. Set base to zero to disable it. Use abdomen, upper_abdomen, lower_abdomen, flanks, hips, back or chest. Add .L or .R to arm, thigh, calf, glute, inner_thigh and outer_thigh. The --fat-map OBJ comments store per-vertex offsets before clearance and girth fitting. The optional Node.js renderer examples/atlas.cjs uses `@napi-rs/canvas` and accepts an OBJ, muscles/bones/fat, an output prefix and a scale. Pass the generated muscle JSON as the last argument in bones mode to create an offline HTML inspector.
