@@ -49,7 +49,7 @@ function heatColor(x) {
   return stops[j].map((a, i) => a + (stops[j + 1][i] - a) * (f - j));
 }
 const swatches =
-  "ff745e 65cddd f9c64a 8dd98f bf91ee 39d1ae f698c9 75a2fc e59244 d0ec5d e65486 49a6cb af88fe 5fe9da efad96 c8ae62 81bb7c fe8758 a1c4fa db86bc e2e4a7 e88661 6ecf93 c7a3d9"
+  "ff745e 65cddd f9c64a 8dd98f bf91ee 39d1ae f698c9 75a2fc e59244 d0ec5d e65486 49a6cb af88fe 5fe9da efad96 c8ae62 81bb7c fe8758 a1c4fa db86bc e2e4a7 e88661 6ecf93 c7a3d9 d4a2ed 74d3ac f5e77e e77c93 84baef"
     .split(" ")
     .map(rgb);
 const families = {

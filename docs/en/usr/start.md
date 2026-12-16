@@ -50,7 +50,7 @@ The skeleton option emits JSON for 25 joints instead of OBJ. Parent indices are 
 ./build/core/avatelier_mannequin --left-arm 1.15 1.05 16 4 6 --layer anatomy > anatomy.obj
 ```
 
-Select bones (129 bone and cartilage proxies), muscles (42 proxies), tendons (8 tendon or ligament proxies) or anatomy (all three). Omit --layer for the fitting surface. Do not combine it with --skeleton. OBJ objects identify individual parts and groups identify tissue layers. Use identical parameters to overlay the separate metre-scale exports.
+Select bones (129 bone and cartilage proxies), muscles (58 proxies), tendons (8 tendon or ligament proxies) or anatomy (all three). Omit --layer for the fitting surface. Do not combine it with --skeleton. OBJ objects identify individual parts and groups identify tissue layers. Use identical parameters to overlay the separate metre-scale exports.
 
 Each proxy is independently closed. Components may overlap. The detailed thorax, pelvic ring and shoulder girdle are independent of smooth torso envelopes used by the skin. Forearms and shins have paired bones. Ribs use variable cross sections and twist. The curved iliac wings have separate crests. Blade fitting uses posterior rib samples at rest only. For close-ups replace bones with thorax, pelvis or scapula (left shoulder) in the atlas command and omit the optional JSON argument. There is no tissue containment guarantee or medical validation.
 
@@ -62,6 +62,10 @@ Use --surface for a unified OBJ or --glb for a 25-joint skin with inverse bind m
 avatelier_mannequin --surface > skin.obj
 avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb character.glb
 ```
+
+### Shoulder and chest bundles
+
+Use pectoralis (clavicular, sternal, costal), trapezius (upper, middle, lower), latissimus (thoracic, iliac, costal), and deltoid (anterior, lateral, posterior). Legacy group keys set defaults. Individual bundle keys override them, e.g. `--muscle deltoid.L 1.3 --muscle deltoid_posterior.L 0.9`. OBJ uses bundle names. Endpoints are sampled on the bind skeleton. Posterior rib routing covers latissimus and lower trapezius only. Other overlaps remain possible.
 
 ### Surface definition
 

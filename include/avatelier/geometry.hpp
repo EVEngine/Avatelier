@@ -15,6 +15,8 @@ struct AnatomyPart
     Tissue tissue;
     std::vector<float> xyz;
     std::vector<std::array<std::uint32_t, 3>> triangles;
+    /// Optional parent control for a separately adjustable muscle bundle.
+    std::string group{};
 };
 /// Independent authoring landmarks, in mm. Angles in degrees.
 struct Girdle

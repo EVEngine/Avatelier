@@ -126,6 +126,26 @@ int main()
         auto &rib = part(std::string("rib7") + tag).xyz;
         check(rib[1] - rib[rib.size() - 2] > .06);
     }
+    BodyRecipe group;
+    group.muscles = {{"pectoralis.L", 1.5}, {"pectoralis_costal.L", 1.}};
+    auto expanded = anatomy_geometry(group);
+    int bundles = 0;
+    for (size_t i = 0; i < neutral.size(); ++i)
+    {
+        auto &p = neutral[i];
+        if (p.group.empty())
+            continue;
+        ++bundles;
+        const auto &v = expanded.at(i).xyz;
+        check((p.xyz != v) == (p.group == "pectoralis.L" && p.name != "pectoralis_costal.L"));
+        for (int k = 0; k < 3; k++)
+        {
+            check(p.xyz[k] == v[k]);
+            check(p.xyz[p.xyz.size() - 3 + k] == v[v.size() - 3 + k]);
+        }
+        verify(expanded.at(i));
+    }
+    check(bundles == 24);
     BodyRecipe r;
     r.left.muscle_mm = 15;
     auto muscle = anatomy_geometry(r);

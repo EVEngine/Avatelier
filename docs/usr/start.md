@@ -53,7 +53,7 @@ OBJ 以米为单位，Y 轴朝上，正 Z 朝前。导入后默认身高应为 1
 ./build/core/Release/avatelier_mannequin --left-arm 1.15 1.05 16 4 6 --layer anatomy > anatomy.obj
 ```
 
---layer 支持 bones（129 个骨性及软骨代理体）、muscles（42 个肌肉代理体）、tendons（8 个肌腱或韧带代理体）和 anatomy（三层合并）。不指定时仍生成外表面，不能和 --skeleton 同时使用。OBJ 的 o 行标记部件名，g 行标记组织层，单位米。使用相同参数分别导出外表面和内部几何即可叠放检查。
+--layer 支持 bones（129 个骨性及软骨代理体）、muscles（58 个肌肉代理体）、tendons（8 个肌腱或韧带代理体）和 anatomy（三层合并）。不指定时仍生成外表面，不能和 --skeleton 同时使用。OBJ 的 o 行标记部件名，g 行标记组织层，单位米。使用相同参数分别导出外表面和内部几何即可叠放检查。
 
 每个代理体独立闭合，允许部件间重叠。胸廓包含胸椎、棘突、肋骨、肋软骨和分段胸骨。骨盆包含骶骨、左右髂骨、髂嵴、坐骨、耻骨及髋臼缘。前臂和小腿均为双骨。连续体表仍使用平滑的胸廓与骨盆包络。当前没有皮肤与组织的碰撞约束，不能用于医学测量。
 
@@ -65,6 +65,12 @@ OBJ 以米为单位，Y 轴朝上，正 Z 朝前。导入后默认身高应为 1
 avatelier_mannequin --surface > skin.obj
 avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb character.glb
 ```
+
+### 肩胸肌束
+
+胸大肌 pectoralis（clavicular、sternal、costal）、斜方肌 trapezius（upper、middle、lower）、背阔肌 latissimus（thoracic、iliac、costal）、三角肌 deltoid（anterior、lateral、posterior）均可分束调整。整组名称保留为控制参数。OBJ 使用分束名称，读取旧对象名的工具应改用新名称。
+
+`--muscle deltoid.L 1.3 --muscle deltoid_posterior.L 0.9` 将左三角肌前束和中束设为 1.3，后束单独设为 0.9。各束从当前骨面取起止点，增厚不改变附着点。背阔肌和斜方肌下束使用静态肋面绕行，其他接触尚未求解。
 
 ### 骨肌轮廓
 

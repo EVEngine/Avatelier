@@ -33,10 +33,12 @@ struct Section
 };
 // Parallel elliptical sections with a transverse offset. u cross v points endward.
 AnatomyPart loft(std::string name, Tissue tissue, PointMm a, PointMm b, double rx, double rz,
-                 std::initializer_list<Section> profile)
+                 std::initializer_list<Section> profile, PointMm bend = {}, bool posterior = false)
 {
     AnatomyPart part{std::move(name), tissue, {}, {}};
     auto axis = unit(sub(b, a));
+    if (posterior)
+        axis = unit({axis.x, axis.y, 0});
     auto u = unit(cross(axis, std::abs(axis.z) < .99 ? PointMm{0, 0, 1} : PointMm{0, 1, 0}));
     auto v = cross(axis, u);
     constexpr unsigned n = 24;
@@ -50,6 +52,7 @@ AnatomyPart loft(std::string name, Tissue tissue, PointMm a, PointMm b, double r
     for (auto row : profile)
     {
         auto p = add(add(a, sub(b, a), row.t), v, row.shift);
+        p = add(p, bend, 4 * row.t * (1 - row.t));
         for (unsigned j = 0; j < n; j++)
         {
             auto angle = 2 * std::numbers::pi * j / n;
@@ -232,12 +235,130 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
         auto thigh = [&](double t, double z) { return s.attachment("knee" + suffix, t, 0, z * scale); };
         auto calf = [&](double t, double z) { return s.attachment("ankle" + suffix, t, 0, z * scale); };
         auto mid = [&](double t, double x, double z) { return offset(add(pelvis, sub(upper, pelvis), t), x, 0, z); };
-        muscle("pectoralis", mid(.68, 9, 81), offset(arm.shoulder, -22, -58, 54), 62, 24);
-        muscle("trapezius", offset(pos("neck"), 14, 0, -37), mid(.48, 55, -73), 44, 20);
-        muscle("latissimus", mid(.79, 110, -59), mid(.17, 64, -66), 45, 23);
+        // Resolve attachment sites on the current bone meshes, in bind mm.
+        auto surface = [&](std::string name, PointMm hint) {
+            for (const auto &part : parts)
+                if (part.name == name && part.tissue == Tissue::bone)
+                {
+                    PointMm result{};
+                    double best = 1e30;
+                    for (size_t i = 0; i < part.xyz.size(); i += 3)
+                    {
+                        PointMm p{1000. * part.xyz[i], 1000. * part.xyz[i + 1], 1000. * part.xyz[i + 2]};
+                        auto d = sub(p, hint);
+                        double distance = d.x * d.x + d.y * d.y + d.z * d.z;
+                        if (distance < best)
+                        {
+                            best = distance;
+                            result = p;
+                        }
+                    }
+                    return result;
+                }
+            throw std::logic_error("missing attachment bone: " + name);
+        };
+        auto local = [&](std::string name, PointMm hint) { return surface(name + suffix, hint); };
+        std::vector<PointMm> ribs;
+        for (const auto &bone : parts)
+            if (bone.name.starts_with("rib") && bone.name.ends_with(suffix))
+            {
+                for (size_t j = 0; j < bone.xyz.size(); j += 3)
+                    if (bone.xyz[j + 2] < .01)
+                        ribs.push_back({1000. * bone.xyz[j], 1000. * bone.xyz[j + 1], 1000. * bone.xyz[j + 2]});
+            }
+        auto bundle = [&](std::string group, std::string region, PointMm a, PointMm b, PointMm via, double width,
+                          double depth) {
+            std::string key = group + region + suffix;
+            auto it = recipe.muscles.find(key);
+            if (it == recipe.muscles.end())
+                it = recipe.muscles.find(group + suffix);
+            double gain = it == recipe.muscles.end() ? 1. : it->second;
+            // Increase thickness preferentially. Parallel sections keep the
+            // routed belly ordered even at the extremes of the gain range.
+            bool posterior = group == "latissimus" || (group == "trapezius" && region == "_lower");
+            auto axis = unit(sub(b, a));
+            if (posterior)
+                axis = unit({axis.x, axis.y, 0});
+            auto midpoint = add(a, sub(b, a), .5);
+            auto bend = sub(via, midpoint);
+            bend = add(bend, axis, -(bend.x * axis.x + bend.y * axis.y + bend.z * axis.z));
+            auto mesh = loft(key, Tissue::muscle, a, b, width * scale * std::sqrt(gain), depth * scale * gain,
+                             {{.035, .38, .24},
+                              {.12, .76, .58},
+                              {.23, .95, .85},
+                              {.35, 1, 1},
+                              {.48, .97, 1},
+                              {.60, .89, .9},
+                              {.71, .73, .73},
+                              {.81, .55, .54},
+                              {.9, .32, .34},
+                              {.97, .16, .18}},
+                             bend, posterior);
+            mesh.group = group + suffix;
+            if (posterior)
+            {
+                // Posterior rolling envelope. Keep the terminal bone anchors
+                // fixed and compress depth smoothly near the rib surface.
+                const auto rest = mesh.xyz;
+                for (size_t j = 3; j + 3 < mesh.xyz.size(); j += 3)
+                {
+                    PointMm p{1000. * mesh.xyz[j], 1000. * mesh.xyz[j + 1], 1000. * mesh.xyz[j + 2]};
+                    double wall = 1e6;
+                    for (auto q : ribs)
+                    {
+                        auto d = sub(p, q);
+                        double z = q.z + (d.x * d.x + d.y * d.y) / (58 * scale) - 6 * scale;
+                        if (z < wall)
+                            wall = z;
+                    }
+                    // Opposite depth samples share XY. Move both together so
+                    // wrapping a broad sheet does not collapse it to zero depth.
+                    size_t k = j / 3 - 1;
+                    size_t other = 3 * (1 + (k / 24) * 24 + (24 - k % 24) % 24);
+                    double inner = std::max(p.z, 1000. * rest[other + 2]);
+                    double gap = (wall - inner) / scale;
+                    if (gap < 6)
+                    {
+                        double depth = wall - 6 * scale / (1 + (6 - gap) / 6);
+                        mesh.xyz[j + 2] = float((p.z + depth - inner) * .001);
+                    }
+                }
+            }
+            parts.push_back(std::move(mesh));
+        };
+        auto clav = [&](double t) {
+            return local("clavicle", offset(add(g.sternum, sub(g.acromion, g.sternum), t), 0, 0, 12));
+        };
+        auto hum = [&](double t, double x, double z) { return local("humerus", offset(ab(t, 0), x, 0, z)); };
+        auto spine = [&](int n) {
+            return surface("spinous" + std::to_string(n), offset(upper, 6, -23 * (n - 1) - 24, -100));
+        };
+        auto ridge = [&](double t) { return local("scapular_spine", add(g.medial, sub(g.acromion, g.medial), t)); };
+        auto chestPoint = pos("chest");
+        auto front = hum(.21, 2, 25);
+        bundle("pectoralis", "_clavicular", clav(.24), hum(.26, 5, 24), offset(chestPoint, 118, 87, 101), 31, 14);
+        bundle("pectoralis", "_sternal", surface("sternum", offset(chestPoint, 13, 48, 108)), front,
+               offset(chestPoint, 103, 57, 112), 47, 17);
+        bundle("pectoralis", "_costal", local("cartilage6", offset(chestPoint, 37, -13, 112)), hum(.16, 1, 23),
+               offset(chestPoint, 118, 24, 108), 32, 14);
+        bundle("trapezius", "_upper", surface("skull", offset(pos("head"), 9, 8, -70)), clav(.8),
+               offset(pos("neck"), 72, -44, -52), 41, 15);
+        bundle("trapezius", "_middle", spine(2), local("acromion", g.acromion), offset(g.medial, 1, -12, -8), 48, 14);
+        bundle("trapezius", "_lower", spine(12), ridge(.1), offset(chestPoint, 37, 3, -95), 39, 12);
+        auto groove = hum(.18, -19, 12);
+        bundle("latissimus", "_thoracic", spine(8), groove, offset(chestPoint, 117, -12, -90), 62, 16);
+        bundle("latissimus", "_iliac", local("iliac_crest", offset(pelvis, 56, 74, -64)), groove,
+               offset(pos("lumbar"), 90, 95, -82), 62, 14);
+        bundle("latissimus", "_costal", local("rib10", offset(pos("lumbar"), 118, 83, -50)), groove,
+               offset(chestPoint, 163, -18, -62), 34, 14);
+        auto tuberosity = hum(.45, 22, 0);
+        bundle("deltoid", "_anterior", clav(.82), tuberosity, offset(arm.shoulder, 28, -53, 47), 29, 18);
+        bundle("deltoid", "_lateral", local("acromion", offset(g.acromion, 13, 0, 6)), tuberosity,
+               offset(arm.shoulder, 63, -57, 0), 23, 34);
+        bundle("deltoid", "_posterior", ridge(.7), tuberosity, offset(arm.shoulder, 28, -60, -49), 32, 19);
         muscle("rectus", mid(.58, 34, 91), mid(.04, 32, 81), 32, 17);
         muscle("oblique", mid(.55, 122, 25), mid(.10, 119, 27), 25, 42);
-        muscle("deltoid", g.acromion, offset(ab(.41, 0), 19, 0, 0), 44, 43);
+
         muscle("triceps", ab(.06, -18), ab(.96, -24), 30, 22);
         muscle("forearm_flexor", fa(.04, 16), fa(.94, 15), 26, 17);
         muscle("forearm_extensor", fa(.08, -17), fa(.91, -12), 25, 17);
@@ -274,7 +395,7 @@ std::vector<AnatomyPart> anatomy_geometry(const BodyRecipe &recipe)
     {
         bool found = false;
         for (const auto &part : parts)
-            if (part.tissue == Tissue::muscle && part.name == key)
+            if (part.tissue == Tissue::muscle && (part.name == key || (!part.group.empty() && part.group == key)))
                 found = true;
         if (!found)
             throw std::invalid_argument("unknown muscle: " + key);

@@ -355,6 +355,26 @@ void Cage::finish(const BodyRecipe &recipe)
                 r += dot(delta, delta) / 24;
             }
             r = std::sqrt(r);
+            // Wide, thin muscle sheets should not inflate as spheres.
+            // Distribute support across the major axis of the actual ring.
+            if (!part.group.empty())
+            {
+                auto major = sub(vertex(first), p), minor = sub(vertex(first + 6), p);
+                double a = dot(major, major), b = dot(minor, minor);
+                if (a < b)
+                {
+                    std::swap(a, b);
+                    std::swap(major, minor);
+                }
+                if (a > 2.25 * b)
+                {
+                    double radius = std::sqrt(b + .12 * a);
+                    for (double along : {-.62, 0., .62})
+                        kernels.push_back({plus(p, mul(major, along)), radius * 1.9 + 31,
+                                           radius * (along == 0 ? .19 : .14), part.name.ends_with(".L") ? 1 : -1});
+                    continue;
+                }
+            }
             if (part.tissue == Tissue::bone)
                 kernels.push_back({p, r * 1.25, 2., 0});
             else
@@ -435,19 +455,29 @@ void Cage::finish(const BodyRecipe &recipe)
         // Smoothly bound overlapping pads.
         return 38. * std::tanh(value / 38.);
     };
+    std::vector<const Kernel *> nearby;
     for (Id i = 0; i < v.size(); i++)
     {
         auto &vertex = v[i];
         P p = vertex.p;
+        nearby.clear();
+        for (auto &kernel : kernels)
+        {
+            if (kernel.side * p.x < 0)
+                continue;
+            auto d = sub(p, kernel.center);
+            double reach = kernel.radius + 16;
+            if (dot(d, d) < reach * reach)
+                nearby.push_back(&kernel);
+        }
         double thickness = layer(vertex, n[i]);
         out.fat_mm.push_back(float(thickness));
         auto field = [&](double distance) {
             P sample = plus(p, mul(n[i], distance));
             double influence = 0;
-            for (const auto &kernel : kernels)
+            for (auto ptr : nearby)
             {
-                if (kernel.side * p.x < 0)
-                    continue;
+                const auto &kernel = *ptr;
                 auto q = sub(sample, kernel.center);
                 double k = 1 - dot(q, q) / (kernel.radius * kernel.radius);
                 if (k > 0)

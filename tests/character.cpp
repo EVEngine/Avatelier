@@ -234,7 +234,7 @@ int main()
             auto changed = build_character(recipe);
             require(m.triangles == changed.triangles && changed.positions != m.positions, "inactive " + part.name);
         }
-    require(groups == 42, "paired muscles");
+    require(groups == 58, "paired muscles");
     std::ostringstream glb;
     write_glb(m, glb);
     auto bytes = glb.str();
