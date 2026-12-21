@@ -90,7 +90,7 @@ avatelier body --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb character.g
 
 脂肪参数是毫米级的造型增益，范围 0–25。base 默认按身高缩放，1750 毫米身高取 5。设为 0 可关闭基础增量。全身区域包括 abdomen、upper_abdomen、lower_abdomen、flanks、hips、back、chest。arm、thigh、calf、glute、inner_thigh、outer_thigh 需加 .L 或 .R。叠加后平滑限幅。脂肪图显示避碰和三围校正前的位移场，不代表实测组织厚度。
 
-在仓库根目录运行下列命令。调试图依赖 Node.js 和可选的 `@napi-rs/canvas`，输出 PNG、带顶点色的 OBJ 及可离线查看的 bones.html。图例按角色自身左右标注。肌肉和骨骼代理体可重叠，只有已有的建模部件。
+在仓库根目录运行下列命令。调试图依赖 Node.js 和可选的 `\@napi-rs/canvas`，输出 PNG、带顶点色的 OBJ 及可离线查看的 bones.html。图例按角色自身左右标注。肌肉和骨骼代理体可重叠，只有已有的建模部件。
 
 ```sh
 npm install --prefix build/atlas @napi-rs/canvas@1.2.1

@@ -3,7 +3,6 @@
 #include "avatelier/body/soft_tissue.hpp"
 #include <algorithm>
 #include <cmath>
-#include <execution>
 #include <numeric>
 #include <set>
 #include <stdexcept>

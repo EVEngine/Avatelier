@@ -248,7 +248,8 @@ struct ContactTissue : ContactWorld
                 for (int j : nodes[i].near)
                     affected[j] = 1;
             }
-        std::for_each(std::execution::par, blocks.begin(), blocks.end(), [&](int block) {
+        for (int block : blocks)
+        {
             for (int i = block * 4096; i < std::min(int(source.size()), (block + 1) * 4096); ++i)
             {
                 auto t = transform(pose, i, true);
@@ -295,7 +296,7 @@ struct ContactTissue : ContactWorld
                 positions[i] = array(p);
                 shading[i] = array(n);
             }
-        });
+        }
         for (size_t i = 0; i < contacts.size(); ++i)
         {
             const auto &h = contacts[i];

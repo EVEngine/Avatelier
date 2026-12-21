@@ -1,7 +1,7 @@
 # Shoulder contact study
 
 Build the avatelier_shoulder_field target with C++20. Run the following from a
-Windows checkout with the optional renderer dependency @napi-rs/canvas available.
+Windows checkout with the optional renderer dependency \@napi-rs/canvas available.
 
 ```powershell
 cmake -S . -B build/field -DAVATELIER_WITH_EVENGINE=OFF

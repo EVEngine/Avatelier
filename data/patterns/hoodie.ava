@@ -1,0 +1,75 @@
+pattern 1
+step 20
+# 20 mm grid, retain cotton areal mass and in-plane response
+fabric custom 165 1650 280 21 2.1 0.42 0.85
+panel back 520 620 0 820 -140 back
+taper back 400
+cut back 160 600 200 20
+panel front 520 620 0 820 140 front
+taper front 400
+cut front 160 540 200 80
+panel LF 380 220 -450 1220 140 front
+panel LB 380 220 -450 1220 -140 back
+panel RF 380 220 450 1220 140 front
+panel RB 380 220 450 1220 -140 back
+panel hood 200 320 0 1420 -140 back
+curve hood left 0 320 -120 -160 -140
+curve hood right 0 320 -120 -160 -140
+panel pocket 280 160 0 880 140 front
+cut pocket 0 100 40 60
+cut pocket 240 100 40 60
+# Matched cubic cap and armscye offsets, from underarm to shoulder.
+curve front left 400 620 22 36 0
+curve LF right 0 220 -22 -36 0
+curve back left 400 600 14 30 0
+curve LB right 0 200 -14 -30 0
+curve front right 400 620 22 36 0
+curve RF left 0 220 -22 -36 0
+curve back right 400 600 14 30 0
+curve RB left 0 200 -14 -30 0
+edge topLF front 0 620 160 620
+edge sideLF front 0 60 0 400
+edge upperLF LF 0 220 380 220
+edge lowerLF LF 0 0 380 0
+edge armLF front 0 400 0 620
+edge capLF LF 380 0 380 220
+edge topLB back 0 620 160 620
+edge sideLB back 0 60 0 400
+edge upperLB LB 0 220 380 220
+edge lowerLB LB 0 0 380 0
+edge armLB back 0 400 0 620
+edge capLB LB 380 0 380 220
+edge topRF front 360 620 520 620
+edge sideRF front 520 60 520 400
+edge upperRF RF 0 220 380 220
+edge lowerRF RF 0 0 380 0
+edge armRF front 520 400 520 620
+edge capRF RF 0 0 0 220
+edge topRB back 360 620 520 620
+edge sideRB back 520 60 520 400
+edge upperRB RB 0 220 380 220
+edge lowerRB RB 0 0 380 0
+edge armRB back 520 400 520 620
+edge capRB RB 0 0 0 220
+sew topLF topLB
+sew topRF topRB
+sew upperLF upperLB
+sew upperRF upperRB
+sew sideLF sideLB
+sew sideRF sideRB
+sew lowerLF lowerLB
+sew lowerRF lowerRB
+sew armLF capLF
+sew armLB capLB
+sew armRF capRF
+sew armRB capRB
+edge neck back 160 600 360 600
+edge base hood 0 0 200 0
+sew neck base
+edge crownL hood 0 320 80 320
+edge crownR hood 200 320 120 320
+sew crownL crownR
+pin topLF
+pin topRF
+pin upperLF
+pin upperRF

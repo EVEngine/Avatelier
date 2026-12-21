@@ -1,0 +1,13 @@
+# waist 800 + ease 20 = 820 mm
+pattern 1
+step 10
+panel front 410 80 0 980 130 front
+panel back 410 80 0 980 -130 back
+edge fl front 0 0 0 80
+edge bl back 0 0 0 80
+edge fr front 410 0 410 80
+edge br back 410 0 410 80
+sew fl bl
+sew fr br
+pin fl
+pin fr

@@ -110,7 +110,8 @@ struct DragPreview {
         if(id==1)scale=D(float(value)/v[1]);
         auto pivot=(id==1?D(0):id==9?D(0,1.75f,.04f):center)*h;
         hair=glm::translate(glm::mat4(1),pivot)*glm::scale(glm::mat4(1),scale)*glm::translate(glm::mat4(1),-pivot);
-        std::for_each(std::execution::par,blocks.begin(),blocks.end(),[&](I start){
+        for (I start : blocks)
+        {
             for(size_t i=start;i<std::min(points.size(),size_t(start)+2048);i++){
                 auto& src=points[i];
                 auto& ids=pose.ids[src.source];auto& weights=pose.weights[src.source];
@@ -121,7 +122,7 @@ struct DragPreview {
                 pos[i]=D(t*point);
                 norm[i]=glm::mat3(t)*(src.n+dn[i]*amount);
             }
-        });
+        }
         if(!gfx->updateMeshVertices(mesh,&pos[0].x,&norm[0].x,tex.front().data(),int(pos.size()),nullptr,0))
             throw std::runtime_error("Drag preview update failed");
     }

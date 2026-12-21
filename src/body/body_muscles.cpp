@@ -4,7 +4,6 @@
 #include "muscle_belly.hpp"
 #include "tet_sphere.hpp"
 #include <numbers>
-#include <execution>
 #include <exception>
 #include <stdexcept>
 namespace avatelier
@@ -587,10 +586,11 @@ BodyMuscles solve_body_muscles(const Character &posed, std::span<const AnatomyPa
     {
         if (sweep == 4)
             wake(true);
-        std::for_each(std::execution::par, jobs.begin(), jobs.end(), [&](Job &job) {
+        for (auto &job : jobs)
+        {
             auto &b = *job.body;
             if (!b.active)
-                return;
+                continue;
             try
             {
                 std::vector<size_t> sources;
@@ -617,7 +617,7 @@ BodyMuscles solve_body_muscles(const Character &posed, std::span<const AnatomyPa
             {
                 job.failure = std::current_exception();
             }
-        });
+        }
         for (auto &job : jobs)
             if (job.failure)
                 std::rethrow_exception(job.failure);

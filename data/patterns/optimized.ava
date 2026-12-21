@@ -1,0 +1,14 @@
+pattern 1
+step 20
+fit 6
+fabric cotton
+let waist_y = round(body.lumbar_y)
+let length = snap(body.height*0.32)
+let rx = round(body.waist*0.205)
+let rz = round(body.waist*0.172)
+# name, pleats, drop, waist height, inner radii, depth, flare %, crease N mm/rad
+weave 380 145 92
+waistband 40
+elastic 120 35
+ease 16 12 16
+pleated_skirt skirt 24 length waist_y rx rz 18 165 8

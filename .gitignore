@@ -1,3 +1,9 @@
 /build/
-/data/
+/data/**
+!/data/body/
+!/data/patterns/
+!/data/pose/
+!/data/body/*.bin
+!/data/patterns/*.ava
+!/data/pose/autopose.bin
 eve.log

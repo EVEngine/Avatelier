@@ -1,0 +1,72 @@
+pattern 1
+step 20
+# 20 mm grid, retain cotton areal mass and in-plane response
+fabric custom 165 1650 280 31 2.1 0.42 0.85
+panel back 520 680 0 760 -140 back
+taper back 460
+cut back 160 660 200 20
+panel left 260 680 -130 760 140 front
+taper left 460
+cut left 160 600 100 80
+curve left right 320 600 0 50 0
+panel right 260 680 130 760 140 front
+taper right 460
+cut right 0 600 100 80
+curve right left 320 600 0 50 0
+panel lining 360 480 0 800 -100 back
+panel LF 400 220 -460 1220 140 front
+panel LB 400 220 -460 1220 -140 back
+panel RF 400 220 460 1220 140 front
+panel RB 400 220 460 1220 -140 back
+# Matched cubic cap and armscye offsets, from underarm to shoulder.
+curve left left 460 680 22 36 0
+curve LF right 0 220 -22 -36 0
+curve back left 460 680 14 30 0
+curve LB right 0 220 -14 -30 0
+curve right right 460 680 22 36 0
+curve RF left 0 220 -22 -36 0
+curve back right 460 680 14 30 0
+curve RB left 0 220 -14 -30 0
+edge topLF left 0 680 160 680
+edge sideLF left 0 0 0 460
+edge upperLF LF 0 220 400 220
+edge lowerLF LF 0 0 400 0
+edge armLF left 0 460 0 680
+edge capLF LF 400 0 400 220
+edge topLB back 0 680 160 680
+edge sideLB back 0 0 0 460
+edge upperLB LB 0 220 400 220
+edge lowerLB LB 0 0 400 0
+edge armLB back 0 460 0 680
+edge capLB LB 400 0 400 220
+edge topRF right 100 680 260 680
+edge sideRF right 260 0 260 460
+edge upperRF RF 0 220 400 220
+edge lowerRF RF 0 0 400 0
+edge armRF right 260 460 260 680
+edge capRF RF 0 0 0 220
+edge topRB back 360 680 520 680
+edge sideRB back 520 0 520 460
+edge upperRB RB 0 220 400 220
+edge lowerRB RB 0 0 400 0
+edge armRB back 520 460 520 680
+edge capRB RB 0 0 0 220
+sew topLF topLB
+sew topRF topRB
+sew upperLF upperLB
+sew upperRF upperRB
+sew sideLF sideLB
+sew sideRF sideRB
+sew lowerLF lowerLB
+sew lowerRF lowerRB
+sew armLF capLF
+sew armLB capLB
+sew armRF capRF
+sew armRB capRB
+edge button0 left 260 260 260 280
+edge loop0 right 0 260 0 280
+sew button0 loop0
+pin topLF
+pin topRF
+pin upperLF
+pin upperRF

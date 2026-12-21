@@ -1,0 +1,14 @@
+pattern 1
+step 20
+fit 6
+# gsm, stretch, shear, bend, damping, friction, drag
+fabric custom 142 1150 32 1.8 1.35 0.30 1.05
+let waist_y = round(body.lumbar_y)
+let length = snap(body.height*0.32)
+let rx = round(body.waist*0.205)
+let rz = round(body.waist*0.172)
+weave 145 105 90
+waistband 40
+elastic 120 35
+ease 16 12 0
+pleated_skirt skirt 24 length waist_y rx rz 12 185 0
