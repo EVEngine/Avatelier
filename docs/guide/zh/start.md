@@ -53,13 +53,13 @@ OBJ 以米为单位，Y 轴朝上，正 Z 朝前。导入后默认身高应为 1
 ./build/core/Release/avatelier body --left-arm 1.15 1.05 16 4 6 --layer anatomy > anatomy.obj
 ```
 
---layer 支持 [bones（228 个显示部件）和 collision（260 个原碰撞部件）](../display-bones.md)、muscles（244 个肌肉代理体）、tendons（80 个肌腱、腱划或韧带代理体）和 anatomy（显示骨架、肌肉与肌腱合并）。不指定时仍生成外表面，不能和 --skeleton 同时使用。OBJ 的 o 行标记部件名，g 行标记组织层，单位米。使用相同参数分别导出外表面和内部几何即可叠放检查。
+--layer 支持 [bones（228 个显示部件）和 collision（260 个原碰撞部件）](docs/design/studies/display-bones.md)、muscles（244 个肌肉代理体）、tendons（80 个肌腱、腱划或韧带代理体）和 anatomy（显示骨架、肌肉与肌腱合并）。不指定时仍生成外表面，不能和 --skeleton 同时使用。OBJ 的 o 行标记部件名，g 行标记组织层，单位米。使用相同参数分别导出外表面和内部几何即可叠放检查。
 
-[股骨模型](../femur.md)采用 DBCLS 的 BodyParts3D 数据，按 CC BY-SA 2.1 日本许可改编。用 --layer anatomy --legs 1.15 1 测试大腿加长，第一项控制髋膝高度差，第二项控制小腿。股骨头、股骨颈、大转子和内外侧髁已并入 femur.L 和 femur.R。每侧 17 个肌肉端点随骨面变形。
+[股骨模型](docs/design/studies/femur.md)采用 DBCLS 的 BodyParts3D 数据，按 CC BY-SA 2.1 日本许可改编。用 --layer anatomy --legs 1.15 1 测试大腿加长，第一项控制髋膝高度差，第二项控制小腿。股骨头、股骨颈、大转子和内外侧髁已并入 femur.L 和 femur.R。每侧 17 个肌肉端点随骨面变形。
 
-[骨盆、胫骨和腓骨](../leg-bones.md)采用同一来源及许可。每侧髋骨合并为 hip_bone.L 或 hip_bone.R，骶骨单独导出。用 --layer bones --legs 0.85 1.15 可查看短大腿、长小腿。leg_joint_geometry 返回单侧髋骨、股骨、胫骨、腓骨和髌骨的屈曲姿势。leg_fit_tests --csv 可以导出不同腿长和角度的骨面间距，增加 --fine 可将采样步长从 5° 调到 1°。皮肤检查仅覆盖站姿。
+[骨盆、胫骨和腓骨](docs/design/studies/leg-bones.md)采用同一来源及许可。每侧髋骨合并为 hip_bone.L 或 hip_bone.R，骶骨单独导出。用 --layer bones --legs 0.85 1.15 可查看短大腿、长小腿。leg_joint_geometry 返回单侧髋骨、股骨、胫骨、腓骨和髌骨的屈曲姿势。leg_fit_tests --csv 可以导出不同腿长和角度的骨面间距，增加 --fine 可将采样步长从 5° 调到 1°。皮肤检查仅覆盖站姿。
 
-查看骨形用 --layer bones。--skeleton 只列出动画控制关节。碰撞层单列部分骨突和骨端，显示层将它们并入对应骨骼。两层均包含软骨，不能直接换算成人体骨数。颈椎 C1–C7、胸椎 T1–T12 和腰椎 L1–L5 逐节生成，骶骨和尾骨分别建模。每手有 8 块腕骨、5 块掌骨和 14 块指骨，每足有 7 块跗骨、5 块跖骨和 14 块趾骨。指趾骨随手足尺寸变化，关闭可选指趾关节也能导出。头骨采用 [BodyParts3D 分件模型](../skull.md)，由 DBCLS 提供，按 CC BY-SA 2.1 日本许可改编。用 --layer bones --jaw 1 可查看下颌与下牙一起张开的状态。
+查看骨形用 --layer bones。--skeleton 只列出动画控制关节。碰撞层单列部分骨突和骨端，显示层将它们并入对应骨骼。两层均包含软骨，不能直接换算成人体骨数。颈椎 C1–C7、胸椎 T1–T12 和腰椎 L1–L5 逐节生成，骶骨和尾骨分别建模。每手有 8 块腕骨、5 块掌骨和 14 块指骨，每足有 7 块跗骨、5 块跖骨和 14 块趾骨。指趾骨随手足尺寸变化，关闭可选指趾关节也能导出。头骨采用 [BodyParts3D 分件模型](docs/design/studies/skull.md)，由 DBCLS 提供，按 CC BY-SA 2.1 日本许可改编。用 --layer bones --jaw 1 可查看下颌与下牙一起张开的状态。
 
 每个代理体独立闭合，允许部件间重叠。胸廓包含胸椎、棘突、肋骨、肋软骨和分段胸骨。骨盆包含骶骨、左右髂骨、髂嵴、坐骨、耻骨及髋臼缘。前臂和小腿均为双骨。连续体表仍使用平滑的胸廓与骨盆包络。静态导出不执行组织接触求解。肌肉组件包含分头和分束，数量不代表独立解剖肌肉的数目。模型不能用于医学测量。
 

@@ -8,7 +8,7 @@ See [architecture](docs/design/architecture.md) for the design and prototype sco
 | | 中文 | English |
 | --- | --- | --- |
 | User guide | [生成人台](docs/guide/zh/start.md) | [Generate a mannequin](docs/guide/en/start.md) |
-| HairDeck | [本地生成发片](src/hair/README.md) | [EVEngine ONNX hair generator](src/hair/README.md) |
+| HairDeck | `src/hair/README.md` | `src/hair/README.md` |
 | Patterns | [服装设计语言](docs/design/garments.md) | [CLI and constraints](docs/design/garments.md) · [Adaptive vest](data/patterns/adaptive.ava) |
 | Development | [引擎与 CI](docs/design/dev/build.md) | [Engine and CI](docs/design/en/build.md) |
 | Design | [人体与服装路线](docs/design/dev/anatomy.md) | [Anatomy and garment roadmap](docs/design/en/anatomy.md) |
@@ -121,7 +121,7 @@ Use `--layer bones --jaw 1` to inspect the open jaw. Keep the model attributions
 
 ### Native character studio
 
-The [Windows EVEngine studio](apps/studio/README.md) uses one shared
+The Windows EVEngine studio (`apps/studio/README.md`) uses one shared
 recipe across body proportions, facial features, procedural hair and
 fitted clothing. Configure with `-DAVATELIER_STUDIO=ON` and build the
 `studio` target. Place both layered GLBs in `data/body`, or pass
