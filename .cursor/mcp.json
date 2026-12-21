@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "avatelier": {
+      "command": "python",
+      "args": ["tools/avatelier_mcp.py"]
+    }
+  }
+}

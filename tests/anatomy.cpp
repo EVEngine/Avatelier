@@ -1,4 +1,4 @@
-#include "avatelier/anatomy.hpp"
+#include "avatelier/body/anatomy.hpp"
 #include <cmath>
 #include <limits>
 #include <stdexcept>

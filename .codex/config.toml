@@ -1,0 +1,4 @@
+[mcp_servers.avatelier]
+command = "python"
+args = ["tools/avatelier_mcp.py"]
+tool_timeout_sec = 150

@@ -1,0 +1,102 @@
+diff --git a/src/modules/graphics/vulkan/Graphics.cpp b/src/modules/graphics/vulkan/Graphics.cpp
+index 675e197..bcda158 100644
+--- a/src/modules/graphics/vulkan/Graphics.cpp
++++ b/src/modules/graphics/vulkan/Graphics.cpp
+@@ -554,6 +554,10 @@ void Graphics::createInstanceAndDevice(const std::vector<const char*>& extNames,
+         selector.add_desired_extension(VK_KHR_SPIRV_1_4_EXTENSION_NAME);
+         selector.add_desired_extension(VK_KHR_SHADER_FLOAT_CONTROLS_EXTENSION_NAME);
+         selector.add_desired_extension(VK_KHR_RAY_QUERY_EXTENSION_NAME);
++#ifdef VK_KHR_cooperative_matrix
++        if (negotiatedInstanceApiVersion() >= VK_API_VERSION_1_2)
++            selector.add_desired_extension(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);
++#endif
+         auto phys = selector.select();
+         {
+             // Record the GPU identity into the crash/error log before any Vulkan
+@@ -708,6 +712,47 @@ void Graphics::createInstanceAndDevice(const std::vector<const char*>& extNames,
+         }
+ 
+         vkb::DeviceBuilder deviceBuilder = phys.createDevice();
++        matrixSubgroupSize_ = 0;
++#ifdef VK_KHR_cooperative_matrix
++        VkPhysicalDeviceCooperativeMatrixFeaturesKHR matrix{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};
++        VkPhysicalDevice16BitStorageFeatures storage{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES};
++        const auto extensions = phys->enumerateDeviceExtensionProperties();
++        auto enumerate = reinterpret_cast<PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR>(
++            inst.instance.getProcAddr("vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR"));
++        if (gpuDrivenCaps_.api12 && enumerate && std::any_of(extensions.begin(), extensions.end(), [](const auto& ext) {
++                return std::string_view(ext.extensionName.data()) == VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME;
++            })) {
++            vk::PhysicalDeviceVulkan12Features supported12{};
++            supported12.pNext = &storage;
++            storage.pNext = &matrix;
++            vk::PhysicalDeviceFeatures2 features{};
++            features.pNext = &supported12;
++            phys->getFeatures2(&features);
++            VkPhysicalDeviceCooperativeMatrixPropertiesKHR caps{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_PROPERTIES_KHR};
++            vk::PhysicalDeviceSubgroupProperties subgroup{};
++            subgroup.pNext = &caps;
++            vk::PhysicalDeviceProperties2 props{};
++            props.pNext = &subgroup;
++            phys->getProperties2(&props);
++            uint32_t count = 0;
++            if (supported12.shaderFloat16 && storage.storageBuffer16BitAccess && matrix.cooperativeMatrix &&
++                (caps.cooperativeMatrixSupportedStages & VK_SHADER_STAGE_COMPUTE_BIT) &&
++                enumerate(phys.instance, &count, nullptr) == VK_SUCCESS && count) {
++                std::vector<VkCooperativeMatrixPropertiesKHR> modes(count);
++                for (auto& m : modes) m.sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR;
++                if (enumerate(phys.instance, &count, modes.data()) == VK_SUCCESS) {
++                    for (const auto& m : modes) {
++                        if (m.scope != VK_SCOPE_SUBGROUP_KHR || m.MSize != 16 || m.NSize != 16 || m.KSize != 16 ||
++                            m.AType != VK_COMPONENT_TYPE_FLOAT16_KHR || m.BType != VK_COMPONENT_TYPE_FLOAT16_KHR ||
++                            m.CType != VK_COMPONENT_TYPE_FLOAT32_KHR || m.ResultType != VK_COMPONENT_TYPE_FLOAT32_KHR ||
++                            m.saturatingAccumulation) continue;
++                        matrixSubgroupSize_ = subgroup.subgroupSize;
++                        break;
++                    }
++                }
++            }
++        }
++#endif
+ #if defined(EVENGINE_MACOSX) || defined(EVENGINE_IOS)
+         // Portability features are disabled unless explicitly enabled, even
+         // when the physical device supports updating comparison descriptors.
+@@ -726,6 +771,16 @@ void Graphics::createInstanceAndDevice(const std::vector<const char*>& extNames,
+         // Vulkan 1.2 feature: vkCmdDrawIndirectCount (VG cluster draws) and BDA for RT.
+         vk::PhysicalDeviceVulkan12Features vk12Enable{};
+         vk12Enable.sType = vk::StructureType::ePhysicalDeviceVulkan12Features;
++#ifdef VK_KHR_cooperative_matrix
++        if (matrixSubgroupSize_) {
++            vk12Enable.shaderFloat16 = VK_TRUE;
++            storage = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES};
++            storage.storageBuffer16BitAccess = VK_TRUE;
++            matrix.cooperativeMatrixRobustBufferAccess = VK_FALSE;
++            deviceBuilder.add_pNext(&storage);
++            deviceBuilder.add_pNext(&matrix);
++        }
++#endif
+         if (gpuDrivenCaps_.drawIndirectCount) vk12Enable.drawIndirectCount = VK_TRUE;
+         if (enableRtFeatures) {
+             vk12Enable.bufferDeviceAddress = VK_TRUE;
+diff --git a/src/modules/graphics/vulkan/Graphics.h b/src/modules/graphics/vulkan/Graphics.h
+index 2e9dfe2..f50e10f 100644
+--- a/src/modules/graphics/vulkan/Graphics.h
++++ b/src/modules/graphics/vulkan/Graphics.h
+@@ -1060,6 +1060,9 @@ public:
+ 
+     /** @brief Returns the device. */
+     vkb::Device &getDevice() { return device; }
++    // Nonzero only when subgroup 16x16x16 FP16 inputs and FP32 accumulation
++    // are supported and explicitly enabled on this logical device.
++    uint32_t cooperativeMatrixSubgroupSize() const { return matrixSubgroupSize_; }
+     /** @brief Returns the upload pool. */
+     vk::CommandPool getUploadPool() const { return uploadPool; }
+     /**
+@@ -1664,6 +1667,7 @@ private:
+ 
+     // ---- GPU-driven (stage 0): bindless set + per-frame arena + tables ----
+     GpuDrivenCaps gpuDrivenCaps_{};
++    uint32_t matrixSubgroupSize_ = 0;
+     RayTracingCaps          rayTracingCaps_{};
+     std::vector<FrameArena> frameArenas_;
+ 

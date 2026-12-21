@@ -1,15 +1,23 @@
-#include "avatelier/geometry.hpp"
+#include "avatelier/body/geometry.hpp"
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <source_location>
 #include <map>
 #include <set>
 #include <stdexcept>
+#include <string_view>
+#include <tuple>
 using namespace avatelier;
-void check(bool ok)
+void check(bool ok, std::source_location where = std::source_location::current())
 {
     if (!ok)
+    {
+        std::fprintf(stderr, "geometry invariant failed at line %u\n", unsigned(where.line()));
         throw std::runtime_error("geometry invariant failed");
+    }
 }
-void verify(const AnatomyPart &p)
+void verify(const AnatomyPart &p, double minAreaSquared = 1e-22)
 {
     std::map<std::pair<unsigned, unsigned>, int> edges;
     double volume = 0;
@@ -31,15 +39,76 @@ void verify(const AnatomyPart &p)
             area2 += cross * cross;
             volume += at(0, j) * cross;
         }
-        check(area2 > 1e-22);
+        check(area2 > minAreaSquared);
     }
     check(volume > 0 && std::isfinite(volume));
     for (auto [edge, count] : edges)
         check(count == 1 && edges.at({edge.second, edge.first}) == 1);
 }
-int main()
+int main() try
 {
+    for (double length : {1., .85, 1.15})
+    {
+        BodyRecipe recipe;
+        recipe.legs = {length, 2 - length};
+        recipe.hand.length = recipe.foot.length = std::clamp(length, .9, 1.1);
+        auto contact = anatomy_geometry(recipe);
+        std::map<std::string, const AnatomyPart *> proxies;
+        for (const auto &p : contact)
+            proxies.emplace(p.name, &p);
+        std::set<std::string> bones;
+        for (const auto &p : display_anatomy_geometry(recipe))
+        {
+            if (p.tissue == Tissue::bone)
+            {
+                check(bones.insert(p.name).second);
+                verify(p, 0); // Ossicles include sub-millimetre triangles.
+            }
+            else
+            {
+                const auto &original = *proxies.at(p.name);
+                check(p.xyz == original.xyz && p.triangles == original.triangles);
+            }
+        }
+        check(bones.size() == 228 && bones.contains("stapes.R") && bones.contains("malleus.L"));
+        check(!bones.contains("acromion.L") && proxies.contains("acromion.L"));
+        check(!proxies.contains("stapes.R") && bones.contains("T12") && bones.contains("coccyx"));
+    }
     auto neutral = anatomy_geometry({});
+    // Regression windows for the four reference exports (mm), not biological limits.
+    auto dimensions = [](double height, double shoulder, double chest, double waist, double hip,
+                         double width, double depth, double length, double pelvis) {
+        BodyRecipe recipe;
+        auto &d = recipe.dimensions;
+        d.height_mm = height;
+        d.shoulder_mm = shoulder;
+        d.chest_mm = chest;
+        d.waist_mm = waist;
+        d.hip_mm = hip;
+        auto parts = anatomy_geometry(recipe);
+        auto extent = [&](std::string_view prefix, size_t axis) {
+            double lo = 10, hi = -10;
+            for (const auto &part : parts)
+                if (part.tissue == Tissue::bone && part.name.starts_with(prefix))
+                    for (size_t i = axis; i < part.xyz.size(); i += 3)
+                    {
+                        lo = std::min(lo, double(part.xyz[i]));
+                        hi = std::max(hi, double(part.xyz[i]));
+                    }
+            return (hi - lo) * 1000;
+        };
+        check(std::abs(extent("rib", 0) - width) < 1);
+        check(std::abs(extent("rib", 2) - depth) < 1);
+        check(std::abs(extent("rib", 1) - length) < 1);
+        check(std::abs(extent("hip_bone.", 0) - pelvis) < 1);
+        for (auto &part : parts)
+            if (part.name.starts_with("scapular_spine"))
+                verify(part);
+    };
+    dimensions(1550, 360, 810, 635, 855, 238, 161, 308, 228);
+    dimensions(1750, 420, 960, 800, 980, 272, 183, 348, 259);
+    dimensions(1880, 500, 1130, 860, 1020, 308, 202, 373, 285);
+    dimensions(1660, 440, 1090, 1030, 1180, 272, 178, 330, 251);
     BodyRecipe broad;
     broad.dimensions.hip_mm = 1100;
     broad.dimensions.chest_mm = 1060;
@@ -55,7 +124,7 @@ int main()
             auto path = knee_path(rig, side, bend);
             auto knee = rig.at(side == Side::left ? "knee.L" : "knee.R").world_mm;
             for (size_t j = 1; j + 1 < path.size(); j++)
-                check(std::hypot(path[j].y - knee.y, path[j].z - knee.z) >= 38.999);
+                check(std::hypot(path[j].y - knee.y - 20, path[j].z - knee.z + 6) >= 44.999 - 12 * std::pow(bend / 120., 2));
             check(path.back().y < knee.y || bend > 90);
         }
         auto rest = shoulder_frame(rig, side);
@@ -81,6 +150,85 @@ int main()
                 return p;
         throw std::runtime_error("missing " + key);
     };
+    for (auto name : {"mandible", "hyoid", "coccyx", "frontal", "sphenoid", "ethmoid", "parietal.L",
+                      "parietal.R", "maxilla.L", "maxilla.R", "upper_teeth", "lower_teeth"})
+        check(part(name).tissue == Tissue::bone);
+    {
+        BodyRecipe opened;
+        opened.face.jaw_open = 1;
+        auto posed = anatomy_geometry(opened);
+        check(posed.size() == neutral.size());
+        for (size_t i = 0; i < neutral.size(); ++i)
+        {
+            const auto &a = neutral[i], &b = posed[i];
+            if (a.tissue != Tissue::bone)
+                continue;
+            check(a.name == b.name && a.triangles == b.triangles);
+            if (a.name != "mandible" && a.name != "lower_teeth")
+            {
+                check(a.xyz == b.xyz);
+                continue;
+            }
+            verify(b);
+            for (size_t j = 0; j < a.xyz.size(); j += 3)
+            {
+                double y = a.xyz[j + 1] - 1.614, z = a.xyz[j + 2] - .013;
+                double angle = 14 * std::acos(-1.) / 180;
+                check(a.xyz[j] == b.xyz[j]);
+                check(std::abs(b.xyz[j + 1] - (1.614 + y * std::cos(angle) - z * std::sin(angle))) < 1e-6);
+                check(std::abs(b.xyz[j + 2] - (.013 + y * std::sin(angle) + z * std::cos(angle))) < 1e-6);
+            }
+        }
+        const auto &base = part("skull").xyz;
+        const auto &atlas = part("C1").xyz;
+        double gap = 1;
+        for (size_t i = 0; i < base.size(); i += 3)
+            for (size_t j = 0; j < atlas.size(); j += 3)
+                gap = std::min(gap, double(std::hypot(base[i] - atlas[j], base[i+1] - atlas[j+1],
+                                                      base[i+2] - atlas[j+2])));
+        check(gap < .004);
+    }
+    for (int i = 1; i <= 7; ++i)
+    {
+        check(part("C" + std::to_string(i)).tissue == Tissue::bone);
+        if (i <= 5)
+            check(part("L" + std::to_string(i)).tissue == Tissue::bone);
+    }
+    BodyRecipe articulated;
+    articulated.finger_joints = articulated.toe_joints = true;
+    auto joints = evaluate_body(articulated).skeleton;
+    for (std::string side : {".L", ".R"})
+    {
+        auto pivot = [&](std::string key, std::string joint) {
+            const auto &b = part(key + side);
+            auto p = joints.at(joint + side).world_mm;
+            check(b.tissue == Tissue::bone);
+            check(std::hypot(1000 * b.xyz[0] - p.x, 1000 * b.xyz[1] - p.y, 1000 * b.xyz[2] - p.z) < .001);
+        };
+        for (auto key : {"scaphoid", "lunate", "triquetrum", "pisiform", "trapezium", "trapezoid", "capitate",
+                         "hamate", "talus", "calcaneus", "navicular", "cuboid", "cuneiform_medial",
+                         "cuneiform_intermediate", "cuneiform_lateral"})
+            check(part(key + side).tissue == Tissue::bone);
+        for (std::string digit : {"little", "ring", "middle", "index", "thumb"})
+        {
+            bool thumb = digit == "thumb";
+            check(part("metacarpal_" + digit + side).tissue == Tissue::bone);
+            pivot((thumb ? "metacarpal_" : "finger_proximal_") + digit, digit + "1");
+            pivot((thumb ? "finger_proximal_" : "finger_middle_") + digit, digit + "2");
+            pivot("finger_distal_" + digit, digit + "3");
+            check(names.contains("finger_middle_" + digit + side) == !thumb);
+        }
+        for (int i = 1; i <= 5; ++i)
+        {
+            auto id = std::to_string(i);
+            check(part("metatarsal_" + id + side).tissue == Tissue::bone);
+            pivot("toe_proximal_" + id, "toe" + id + "_1");
+            if (i > 1)
+                pivot("toe_middle_" + id, "toe" + id + "_2");
+            pivot("toe_distal_" + id, "toe" + id + (i == 1 ? "_2" : "_3"));
+            check(names.contains("toe_middle_" + id + side) == (i > 1));
+        }
+    }
     for (int i = 1; i <= 12; ++i)
     {
         auto id = std::to_string(i);
@@ -110,22 +258,65 @@ int main()
             }
         }
     }
-    for (auto key : {"ilium", "iliac_crest", "ischium", "pubis", "inferior_ramus", "acetabulum", "scapula", "glenoid",
+    for (auto key : {"hip_bone", "tibia", "fibula", "patella", "scapula", "glenoid",
                      "scapular_spine", "acromion", "coracoid"})
         for (auto tag : {".L", ".R"})
             check(names.contains(std::string(key) + tag));
-    // The iliac fossa should bow away from a flat plate. Sample opposed
-    // points on the broadest 16-vertex section on each side.
+    // Sample the wing above the socket on the connected innominate mesh.
     for (auto tag : {".L", ".R"})
     {
-        auto &wing = part(std::string("ilium") + tag).xyz;
-        auto x = [&](unsigned j) { return wing.at(3 * (1 + 4 * 16 + j)); };
-        check(std::abs((x(4) + x(12) - x(0) - x(8)) * .5) > .012);
+        const auto &wing = part(std::string("hip_bone") + tag).xyz;
+        double inner = 1, outer = 0;
+        for (size_t j = 0; j < wing.size(); j += 3)
+            if (wing[j+1] > .98)
+            {
+                inner = std::min(inner, std::abs(double(wing[j])));
+                outer = std::max(outer, std::abs(double(wing[j])));
+            }
+        check(outer - inner > .04);
         auto &blade = part(std::string("scapula") + tag).xyz;
         check(blade.back() < -.06);
         auto &rib = part(std::string("rib7") + tag).xyz;
         check(rib[1] - rib[rib.size() - 2] > .06);
     }
+    // Integrate directed slice segments of each closed band in the XZ plane.
+    // Sum bands on the left only, in mm^2. These guard generated geometry,
+    // not population limits or clinical accuracy.
+    auto section = [&](std::string group, int level) {
+        const auto &bone = part("T" + std::to_string(level)).xyz;
+        double y = 0;
+        for (size_t i = 1; i < bone.size(); i += 3)
+            y += bone[i];
+        y /= bone.size() / 3;
+        double area = 0;
+        for (const auto &m : neutral)
+        {
+            if (m.group != group + ".L")
+                continue;
+            double twice = 0;
+            for (auto tri : m.triangles)
+            {
+                double x[2]{}, z[2]{};
+                for (int j = 0; j < 3; ++j)
+                {
+                    auto a = tri[j] * 3, b = tri[(j + 1) % 3] * 3;
+                    double u = m.xyz[a + 1], v = m.xyz[b + 1];
+                    if ((u > y) == (v > y))
+                        continue;
+                    double t = (y - u) / (v - u);
+                    x[u > y] = (1 - t) * m.xyz[a] + t * m.xyz[b];
+                    z[u > y] = (1 - t) * m.xyz[a + 2] + t * m.xyz[b + 2];
+                }
+                twice += x[0] * z[1] - x[1] * z[0];
+            }
+            area += std::abs(twice) * 500000;
+        }
+        return area;
+    };
+    for (auto [key, level, expected] : {std::tuple{"pectoralis", 5, 1403.}, {"pectoralis", 7, 1127.},
+                                        {"latissimus", 8, 1324.}, {"latissimus", 11, 615.},
+                                        {"trapezius", 5, 689.}, {"trapezius", 9, 207.}})
+        check(std::abs(section(key, level) - expected) < 5);
     // Compare muscle thickness at equal distances from each attachment.
     for (auto side : {".L", ".R"})
     {
@@ -155,6 +346,8 @@ int main()
             };
             check(matches(origin, 0) && matches(insertion, v.size() - 3));
         };
+        for (auto cuff : {"supraspinatus", "infraspinatus", "teres_minor", "subscapularis"})
+            attached(cuff, "scapula", "humeral_head");
         attached("teres_major", "scapula", "humerus");
         for (int i = 1; i <= 8; ++i)
         {
@@ -181,7 +374,7 @@ int main()
         }
         verify(expanded.at(i));
     }
-    check(bundles == 42);
+    check(bundles == 42 + 2 * 4); // Shoulder bands, three triceps heads and the short biceps per side.
     // Each side of a closed band duplicates its neighbour's entire edge.
     // Check both faces under unequal gains and test projected orientation.
     auto verifySheets = [](const std::vector<AnatomyPart> &parts) {
@@ -247,7 +440,7 @@ int main()
     for (std::size_t i = 0; i < neutral.size(); ++i)
     {
         const auto &p = shaped.at(i);
-        check((muscle.at(i).xyz != neutral[i].xyz) == (p.name == "arm_flexor.L"));
+        check((muscle.at(i).xyz != neutral[i].xyz) == (p.name == "biceps_short.L"));
         check((tendon.at(i).xyz != muscle.at(i).xyz) == (p.name == "elbow_tendon.L"));
         check(p.name == neutral[i].name && p.triangles == neutral[i].triangles);
         verify(p);
@@ -255,7 +448,53 @@ int main()
             check(std::abs(1000 * p.xyz[p.xyz.size() - 2] - body.left.elbow.y) < .001);
         if (p.name == "elbow_tendon.L")
             check(std::abs(1000 * p.xyz[p.xyz.size() - 2] - body.left.insertion.y) < .001);
-        if (p.name == "femur.L")
-            check(std::abs(1000 * p.xyz[p.xyz.size() - 2] - body.skeleton.at("knee.L").world_mm.y) < .001);
     }
+    // The indexed femur has no cap vertex at the knee. Check both rigid
+    // ends against actual joint displacements, including a moved knee.
+    for (double factor : {.85, 1., 1.15})
+    {
+        BodyRecipe recipe;
+        recipe.legs = {factor, 1.};
+        auto fitted = anatomy_geometry(recipe);
+        auto joints = evaluate_body(recipe).skeleton;
+        for (std::string side : {".L", ".R"})
+        {
+            auto hip = joints.at("hip" + side).world_mm;
+            auto knee = joints.at("knee" + side).world_mm;
+            check(std::abs(hip.y - knee.y - 416.5 * factor) < .001);
+            auto &base = part("femur" + side);
+            size_t index = size_t(&base - neutral.data());
+            const auto &bone = fitted.at(index);
+            check(bone.name == base.name && bone.triangles == base.triangles);
+            verify(bone);
+            double low = 1e6;
+            int upper = 0, lower = 0;
+            for (size_t i = 0; i < bone.xyz.size(); i += 3)
+            {
+                double y = 1000. * base.xyz[i+1], actual = 1000. * bone.xyz[i+1];
+                low = std::min(low, actual);
+                check(base.xyz[i] == bone.xyz[i] && base.xyz[i+2] == bone.xyz[i+2]);
+                if (y > 794)
+                {
+                    ++upper;
+                    check(std::abs(actual - hip.y - (y - 883.75)) < .001);
+                }
+                if (y <= 883.75 - 327. - 12.33)
+                {
+                    ++lower;
+                    check(std::abs(actual - knee.y - (y - 467.25)) < .001);
+                }
+            }
+            check(upper > 100 && lower > 100 && std::abs(low - knee.y - 1.) < .02);
+            double movedLow = 1e6;
+            for (size_t i = 1; i < shaped[index].xyz.size(); i += 3)
+                movedLow = std::min(movedLow, 1000. * shaped[index].xyz[i]);
+            check(std::abs(movedLow - body.skeleton.at("knee" + side).world_mm.y - 1.) < .02);
+        }
+    }
+}
+catch (const std::exception &e)
+{
+    std::fprintf(stderr, "%s\n", e.what());
+    return 1;
 }

@@ -1,5 +1,5 @@
-#include "avatelier/mannequin.hpp"
-#include "avatelier/body.hpp"
+#include "avatelier/body/mannequin.hpp"
+#include "avatelier/body/body.hpp"
 #include <algorithm>
 #include <cmath>
 #include <map>
