@@ -1,9 +1,11 @@
 # Static Poco Foundation and JSON for the avatelier CLI.
+# The sources are vendored in third_party/poco. EVEngine ignores its own
+# third-party/ checkout, so that tree is not available on CI.
 # Platform *_UNIX.cpp / *_WIN32.cpp files are #included by the portable
 # translation units, so only the unsuffixed sources are compiled.
 function(avatelier_link_poco target)
     if(NOT TARGET avatelier_poco_foundation)
-        set(poco "${CMAKE_CURRENT_SOURCE_DIR}/third_party/EVEngine/third-party/poco")
+        set(poco "${CMAKE_CURRENT_SOURCE_DIR}/third_party/poco")
         file(GLOB foundation_src CONFIGURE_DEPENDS "${poco}/Foundation/src/*.cpp")
         list(FILTER foundation_src EXCLUDE REGEX "_[^/\\\\]+\\.cpp$")
         if(WIN32)

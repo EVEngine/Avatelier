@@ -76,4 +76,4 @@ Studio AutoPose 保留关闭原生自动骨骼碰撞的配置。运行时实施�
 接触点对误差只覆盖已匹配样本。全网格检测需要另行检查三角形。
 
 核心回归入口为 [body_physics.cpp](../../tests/body_physics.cpp)。
-工作台回归入口见 [工作台说明](../../apps/studio/README.md)。
+工作台回归入口见 `apps/studio/README.md`。

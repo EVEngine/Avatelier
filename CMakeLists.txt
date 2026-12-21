@@ -85,7 +85,7 @@ target_link_libraries(avatelier PRIVATE avatelier_pattern)
 include(cmake/Poco.cmake)
 avatelier_link_poco(avatelier)
 target_include_directories(avatelier PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/EVEngine/third-party/header-only")
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 if(BUILD_TESTING)
     add_executable(gait_tests tests/gait.cpp)
     target_link_libraries(gait_tests PRIVATE avatelier_body)
