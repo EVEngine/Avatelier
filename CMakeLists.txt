@@ -63,8 +63,10 @@ if(BUILD_TESTING)
     add_executable(leg_fit_tests tests/leg_fit.cpp)
     target_link_libraries(leg_fit_tests PRIVATE avatelier_body)
     add_test(NAME leg_fit COMMAND leg_fit_tests)
-    add_test(NAME anatomy_obj COMMAND avatelier body --layer anatomy)
-    set_tests_properties(anatomy_obj PROPERTIES PASS_REGULAR_EXPRESSION "o elbow_tendon.R")
+    add_test(NAME anatomy_obj COMMAND ${CMAKE_COMMAND}
+        -DAVATELIER=$<TARGET_FILE:avatelier>
+        -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/anatomy.obj
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/anatomy_obj.cmake)
 endif()
 target_sources(avatelier_body PRIVATE src/body/character.cpp src/body/glb.cpp)
 if(BUILD_TESTING)
