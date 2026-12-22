@@ -24,7 +24,7 @@ try
     int frames = 90, steps = 20;
     unsigned seed = 42;
     fs::path noiseFile;
-    std::string device = "R9700", prompt;
+    std::string device, prompt;
     bool unconditional = false;
     bool fp32 = false, mcp = false;
     for (int i = 1; i < argc; i++)

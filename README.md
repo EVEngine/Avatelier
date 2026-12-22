@@ -35,6 +35,17 @@ Visual Studio 生成器使用 `build/core/Release/avatelier.exe`。OBJ 重定向
 - [构建与 CI](docs/design/dev/build.md) · [Build and CI](docs/design/en/build.md) · [测试](docs/dev/testing.md) · [发布](docs/design/dev/release.md)
 - [人体运行时](docs/design/body.md) · [皮肤、筋膜与肌肉骨骼](docs/design/skin-tissue.md) · [研究索引](docs/design/studies/index.md) · [路线图](docs/roadmap.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
 
+### Studio 桌面工作台
+
+Windows、Linux 和 macOS 使用同一套构建命令。先初始化子模块并安装 Vulkan SDK，macOS 还需要 MoltenVK。Linux 的窗口和音频开发包见 [CI 配置](.github/workflows/ci.yml)。
+
+```sh
+cmake -S . -B build -DAVATELIER_STUDIO=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --target avatelier_studio_host
+```
+
+上述目标只编译宿主。按 [工作台说明](apps/studio/README.md#开发) 准备人体模型和服装权重后，构建 `studio` 目标，启动 `build/studio/studio`（Windows 使用 `studio.exe`）。
+
 ## C++ API 参考
 
 安装 Doxygen 后，从公开头文件生成按模块组织的 API 文档、源码浏览页和 XML 索引。无需初始化引擎子模块。

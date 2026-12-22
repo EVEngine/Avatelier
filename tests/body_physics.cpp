@@ -84,8 +84,8 @@ try
     pose.palette[7] = glm::mat4(1);
     physics.nodes[1].rest = {.012f, 0, 0};
     physics.source[1] = {.012f, 0, 0};
-    physics.nodes[0].near = {1};
-    physics.nodes[1].near = {0};
+    physics.nodes[0].neighbors = {1};
+    physics.nodes[1].neighbors = {0};
     physics.step(pose, controls, [] {}, false, 1.f / 60, 2, [&](float) { return std::span(field); }, false, [](int) {});
     check(physics.nodes[0].p.z > 0 && physics.nodes[0].p.z < .01f, "layer not interpolated");
     for (int i = 0; i < 2; ++i)

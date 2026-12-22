@@ -1,6 +1,10 @@
 # Avatelier 人物工作台
 
-解压到可写目录，双击 studio.exe。需要 Windows x64、支持 Vulkan 的显卡及微软雅黑字体。程序会从本机 Windows 字体目录复制字体到工作台目录。退出请按 Esc。`studio.exe autopose` 直接进入自动摆姿，`studio.exe autopose preview` 在后台计算肌肉和筋膜，`studio.exe autopose anatomy` 使用逐帧详细求解。
+解压到可写目录。Windows 运行 `studio.exe`，Linux 和 macOS 运行 `./studio`。需要 Vulkan 驱动，macOS 需要 MoltenVK。下文的 `studio.exe` 在 Linux 和 macOS 上替换为 `./studio`。
+
+首次启动会查找系统中文字体。Windows 使用微软雅黑，macOS 使用苹方或黑体，Linux 可安装 Noto Sans CJK（Ubuntu 的 `fonts-noto-cjk`）。也可将字体放在程序旁并命名为 `studio.ttc`，或在首次启动前将 `AVATELIER_STUDIO_FONT` 设为字体文件的绝对路径。已有字体会保留。
+
+退出请按 Esc。`studio.exe autopose` 直接进入自动摆姿，`studio.exe autopose preview` 在后台计算肌肉和筋膜，`studio.exe autopose anatomy` 使用逐帧详细求解。
 
 工作台默认自然站立，约 4.2 秒完成一次呼吸。视窗左下角可以切换站立、展开和平举，点击暂停呼吸可以冻结当前呼吸相位。保存配置会记录姿势及呼吸开关。旧版配置读取时默认站立并开启呼吸。
 
@@ -17,6 +21,19 @@
 
 试穿读取 patterns 中的裁片和求解资源。每款独立保留画布和撤销历史，退出前请点击「保存贴图」，再次打开时在相同款式下点「读取贴图」。PNG 文件名依次为 oxford、dress、blazer、hoodie 和 layered。布料按钮控制表面织纹与法线，力学参数由各款 .ava 文件的 fabric 行决定。体型调整会改变碰撞体，裁片仍按固定尺码裁剪。极端姿势和不合身的尺码可能穿插。
 
+## 预览画质
+
+点击顶栏 AVATELIER 右侧的画质按钮循环切换。每次启动默认使用高画质，切换只影响本次预览，不写入角色配置。
+
+| 档位 | 抗锯齿 | 光照与阴影 |
+| --- | --- | --- |
+| 性能 | FXAA | 环境光和两盏方向光，关闭投影、AO 和 GI |
+| 均衡 | FXAA + MSAA（采样数取决于设备） | 2048 主光级联阴影、SSAO、GI |
+| 高画质 | TAA | 4096 主光级联阴影、接触阴影、GTAO、GI、HDR 环境反射和皮肤散射近似 |
+| 极致画质 | TAA | 在高画质上增加 SSR 和 RTGI |
+
+高画质使用程序生成的摄影棚 HDR 立方体贴图。反射探针不可用时保留原环境光。皮肤使用分色通道的环绕光近似浅层散射，仅应用于肤色区域。AO 采样档位由 EVEngine 固定为中档。编译工作台需要 Vulkan SDK 的 glslc。
+
 ## HairDeck 本地生成
 
 Studio 默认使用 EVEngine 独立发丝材质。预设和新生成的 GLB 共用同一条渲染路径。按发束截面平滑发流，用双层方向高光、发根压暗和近景细纹表现发丝。远景根据像素覆盖范围淡出细纹。发片按不透明表面写入深度，背光和阴影是近似效果。改发色只更新材质，改变发型、头身参数、发量或长度时重建发型网格。
@@ -25,13 +42,15 @@ Studio 默认使用 EVEngine 独立发丝材质。预设和新生成的 GLB 共�
 
 点击「HairDeck 生成」会在后台随机采样 50 步。停留在当前发型时自动试戴新结果，切换到其他发型后可点击「最近生成」取回。生成文件保存在工作台的 `generated-hair` 目录，备份角色配方时请一同保留。发片随头部运动，没有物理碰撞，个别随机结果可能穿插或缺片。
 
-开发目录使用同级 `hairdeck/src/hair/Release/avatelier_hairdeck.exe`，模型在仓库 `data/hair/hairdeck`。独立部署时将推理程序放到工作台下的 `hairdeck/avatelier_hairdeck.exe`，将导出的完整模型目录放到 `hairdeck/models`。未安装推理程序时仍能使用随包提供的预设。源码仓库不含这四个 GLB，需要单独准备。
+辅助程序在 Linux 和 macOS 上不带 `.exe`，单配置生成器可省略 `Release/`。开发目录使用同级 `hairdeck/src/hair/Release/avatelier_hairdeck.exe`，模型在仓库 `data/hair/hairdeck`。独立部署时将推理程序放到工作台下的 `hairdeck/avatelier_hairdeck.exe`，将导出的完整模型目录放到 `hairdeck/models`。未安装推理程序时仍能使用随包提供的预设。源码仓库不含这四个 GLB，需要单独准备。
 
 同时设置 `AVATELIER_TEST=1` 和 `AVATELIER_HAIR_TEST=1` 可依次试戴四款预设并测试生成和配方回读，输出 review301–305 截图。此测试需要本地模型。
 
 ## 开发
 
-使用 Visual Studio、Vulkan SDK、Python 和 NumPy。源码打包还需要 data/garment/nedo.bin 或可转换的 nedo.pt，获取方法见仓库 docs/design/nedo.md。把通道顺序一致的 male-layers.glb 和 female-layers.glb，以及同拓扑的 male-neutral.glb 和 female-neutral.glb，放在同一输入目录。打包时从中性模型恢复指节、手形及蒙皮权重。配置 `cmake -S . -B build -DAVATELIER_STUDIO=ON`，再执行 `cmake --build build --config Release --target studio`。分层 GLB 默认从 `data/body` 读取，可用 `-DAVATELIER_STUDIO_INPUT` 指定其他目录。完成后启动 `build/studio/studio.exe`。人体模块编译在这个程序里。引擎自带的 eve 没有这个模块。
+使用 CMake 3.24+、C++20 编译器、Vulkan SDK（含 glslc 和 shaderc_combined，macOS 还需 shaderc_shared）、Python 和 NumPy。先运行 `git submodule update --init --recursive`，再配置 `cmake -S . -B build -DAVATELIER_STUDIO=ON -DCMAKE_BUILD_TYPE=Release`。仅编译宿主可用 `cmake --build build --config Release --target avatelier_studio_host`，输出到 `build/studio-engine/bin/Release/`。
+
+完整工作台还需要按仓库 docs/design/nedo.md 准备服装权重 data/garment/nedo.bin 或可转换的 nedo.pt。把通道顺序一致的 male-layers.glb 和 female-layers.glb，以及同拓扑的 male-neutral.glb 和 female-neutral.glb，放在同一输入目录。打包时从中性模型恢复指节、手形及蒙皮权重。执行 `cmake --build build --config Release --target studio`。分层 GLB 默认从 `data/body` 读取，可用 `-DAVATELIER_STUDIO_INPUT` 指定其他目录。完成后从 `build/studio/` 启动程序。人体模块编译在这个程序里。引擎自带的 eve 没有这个模块。
 
 设置环境变量 AVATELIER_TEST=1 后启动会自动截取六个视图并测试保存和读取，测试文件为 test-character.txt。同时设置 AVATELIER_POSE_TEST=1 可在工作台测试姿势切换、呼吸和配置回读。正常启动前请清除这两个变量。
 
@@ -50,7 +69,7 @@ Studio 默认使用 EVEngine 独立发丝材质。预设和新生成的 GLB 共�
 - 单击身体控制点只选中关节。右侧只列出该关节支持的旋转方向。拖动滑杆，或点方向名再拖控制点，可锁定该轴角度。「位置拖动」切回 IK。右键单击滑杆解除单轴锁定。
 - 点「左手」「右手」进入近景。直接拖动指节上下弯曲，指根可选「张合」后左右拖动。每只手有 15 个指节，遮挡时可用右侧列表选中。拖空白处旋转视角，或点「查看掌心」「查看手背」切换。「返回全身」保留手势。指节由原生骨骼驱动，暂不处理手指碰撞。
 
-开发构建使用上面的 CMake 目标 `studio`，依赖 Windows x64、Vulkan SDK 和匹配的男女分层 GLB。可选的研究用 ONNX 放在 data/pose/smplik/trial.onnx，或通过 AVATELIER_SMPL_MODEL 指定绝对路径。请遵守模型非商业研究许可，不随 Studio 分发该文件。设置 AVATELIER_TEST=1 和 AVATELIER_IK_TEST=1 可运行截图测试。设置 AVATELIER_TEST=1 和 AVATELIER_HAND_TEST=1 可测试指节拖动、角度锁定和配置读写。单独设置 AVATELIER_IK_BENCH=1 可运行 120 帧拖腕测试。正常启动前清除这些测试变量。
+开发构建使用上面的 CMake 目标 `studio`，依赖 Vulkan SDK 和匹配的男女分层 GLB。可选的研究用 ONNX 放在 data/pose/smplik/trial.onnx，或通过 AVATELIER_SMPL_MODEL 指定绝对路径。请遵守模型非商业研究许可，不随 Studio 分发该文件。设置 AVATELIER_TEST=1 和 AVATELIER_IK_TEST=1 可运行截图测试。设置 AVATELIER_TEST=1 和 AVATELIER_HAND_TEST=1 可测试指节拖动、角度锁定和配置读写。单独设置 AVATELIER_IK_BENCH=1 可运行 120 帧拖腕测试。正常启动前清除这些测试变量。
 
 ## 皮肤接触
 
