@@ -12,6 +12,7 @@ Avatelier 是面向角色和服装设计的 C++20 工具集。你可以从五项
 | 服装 | `avatelier garment` 编译、检查、模拟 | 试穿、绘制贴图 | 未开放 |
 | 实时重力 | 通过 `avatelier mcp` 连接 | 当前窗口的皮肤视图 | `avatelier_simulate_gravity` |
 | 文本生成动作 | 独立程序 `avatelier_kimodo` | 生成、导入、编辑与导出动作 CSV | `avatelier_kimodo_generate` |
+| 动作管理与预览 | 通过 `avatelier mcp` 连接 | 在动作编辑器中预览和调整 | [加载、播放、截图、导出与归档](docs/design/kimodo-mcp.md) |
 
 ## 先运行 CPU 示例
 

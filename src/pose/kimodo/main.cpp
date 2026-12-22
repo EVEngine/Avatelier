@@ -100,7 +100,7 @@ try
                  <<" subgroup="<<shared.matrixSubgroup<<std::endl;
         name = vk::PhysicalDevice(shared.physical).getProperties().deviceName.data();
         std::cout << "EVEngine Vulkan " << name << " family=" << shared.family << " queue=" << shared.queue << std::endl;
-        if (name.find(device) == std::string::npos)
+        if (device != "auto" && name.find(device) == std::string::npos)
             throw std::runtime_error("EVEngine GPU does not match --device");
         matrix = shared.matrixSubgroup;
         session = std::make_unique<km::Session>(shared, folder, text);

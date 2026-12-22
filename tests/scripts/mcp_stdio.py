@@ -1,5 +1,7 @@
 """Speak stdio JSON-RPC to `avatelier mcp` without the Python MCP package."""
+import base64
 import json
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -48,7 +50,12 @@ def main():
         send(process, {"jsonrpc": "2.0", "method": "notifications/initialized"})
         listed = send(process, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         tools = {tool["name"]: tool for tool in listed["result"]["tools"]}
-        assert set(tools) == {"avatelier_simulate_gravity", "avatelier_kimodo_generate"}
+        assert set(tools) == {"avatelier_" + name for name in (
+            "simulate_gravity", "kimodo_generate", "kimodo_warmup", "status", "get_character",
+            "archive_motion", "load_motion", "control_playback", "capture_viewport", "list_motions", "export_motion")}
+        for spec in tools.values():
+            schema = spec["outputSchema"]
+            assert schema["type"] == "object" and set(schema["required"]) <= set(schema["properties"])
         assert tools["avatelier_kimodo_generate"]["inputSchema"]["required"] == ["prompt"]
         assert call(process, "avatelier_kimodo_generate", {"prompt": "walk", "steps": 0}, 3)["isError"]
         for arguments in ({"action": "unknown"}, {"action": "enable", "gravity": [0, 0, 99999]},
@@ -93,6 +100,23 @@ def main():
             off = live("disable")
             assert not off["active"] and off["mesh_peak_mm"] == 0
             assert live("enable")["active"]
+            character = call(process, "avatelier_get_character", {}, 40)["structuredContent"]
+            assert len(character["skinMatricesColumnMajor"]) == 47
+            if "--kimodo" in sys.argv:
+                clip = int(Path(first).parent.name.split("-")[1])
+                loaded = call(process, "avatelier_load_motion", {"id": clip}, 41)["structuredContent"]
+                assert loaded["frames"] == 30
+                state = call(process, "avatelier_control_playback", {"action": "seek", "frame": 10}, 42)
+                assert state["structuredContent"]["frame"] == 10
+                exported = call(process, "avatelier_export_motion", {}, 43)["structuredContent"]
+                assert Path(exported["csv"]).is_file()
+            capture = call(process, "avatelier_capture_viewport", {"inline_image": True}, 44)
+            screenshot = capture["structuredContent"]
+            raw = Path(screenshot["png"]).read_bytes()
+            assert raw.startswith(b"\x89PNG")
+            assert screenshot["imageIncluded"] == (len(raw) <= 4 * 1024 * 1024)
+            if screenshot["imageIncluded"]:
+                assert base64.b64decode(capture["content"][1]["data"], validate=True) == raw
         print("MCP PASS")
     finally:
         process.stdin.close()
