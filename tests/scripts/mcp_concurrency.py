@@ -143,7 +143,7 @@ def run(process, folder, env):
     assert [clip["id"] for clip in clips] == [42]
     call(18, "archive_motion", id=42)
     archive = Path(receive(18)["structuredContent"]["archive"])
-    assert archive.parent == folder / "build/mcp-archive"
+    assert archive.parent.samefile(folder / "build/mcp-archive")
     assert (archive / "motion.csv").is_file()
     time.sleep(1.2)
     call(19, "status")
