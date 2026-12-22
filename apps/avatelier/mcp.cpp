@@ -644,7 +644,7 @@ Var studio(const std::filesystem::path &root, const std::string &action, bool se
     if (const auto override_folder = environment("AVATELIER_STUDIO"))
         folder = *override_folder;
     std::error_code error;
-    if (!fs::is_regular_file(folder / "eve.exe", error))
+    if (!fs::is_regular_file(folder / "studio.exe", error) && !fs::is_regular_file(folder / "eve.exe", error))
         throw std::runtime_error("Build and open Avatelier Studio first");
     StudioLease lease(folder / "mcp.lock");
     const std::string key = hex_key();
@@ -1000,7 +1000,7 @@ std::optional<std::string> handle(const Object &request, bool &initialized, Kimo
                 reply->set("result", object({{"protocolVersion", version},
                                              {"capabilities", object({{"tools", object({})}})},
                                              {"serverInfo", object({{"name", std::string("Avatelier")},
-                                                                    {"version", std::string("1.0.0")}})}}));
+                                                                    {"version", std::string(AVATELIER_VERSION)}})}}));
                 initialized = true;
             }
             else if (method == "ping")

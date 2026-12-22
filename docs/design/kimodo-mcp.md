@@ -1,6 +1,6 @@
 # Kimodo MCP
 
-原生工具 `avatelier_kimodo_generate` 使用 EVEngine Vulkan 生成 30 Hz 动作，返回本机 NPZ 和 CSV 的绝对路径。先按[模型与构建说明](motion.md#kimodo-原生-c-推理)准备权重并构建 Release 程序。Codex 读 `.codex/config.toml`，Cursor 读 `.cursor/mcp.json`。两份配置都从仓库根目录运行 `python tools/avatelier_mcp.py`，由脚本启动 `build/core` 里的 `avatelier mcp`。可用 `AVATELIER_EXE` 指定其他构建产物。以下入口任选其一，每个进程首次生成都会占用独立的模型显存。
+原生工具 `avatelier_kimodo_generate` 使用 EVEngine Vulkan 生成 30 Hz 动作，返回本机 NPZ 和 CSV 的绝对路径。先按[动作说明中的 Kimodo 原生 C++ 推理](motion.md)准备权重并构建 Release 程序。Codex 读 `.codex/config.toml`，Cursor 读 `.cursor/mcp.json`。两份配置都从仓库根目录运行 `python tools/avatelier_mcp.py`，由脚本启动 `build/core` 里的 `avatelier mcp`。可用 `AVATELIER_EXE` 指定其他构建产物。以下入口任选其一，每个进程首次生成都会占用独立的模型显存。
 
 ## Avatelier 项目服务
 

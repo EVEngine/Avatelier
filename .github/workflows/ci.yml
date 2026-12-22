@@ -21,15 +21,27 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: g-truc/glm
+          ref: 0af55ccecd98d4e5a8d1fad7de25ba429d60e863
+          path: ci-glm
+          persist-credentials: false
       - name: Configure standalone CPU build
-        run: cmake -S . -B build/core -DAVATELIER_WITH_EVENGINE=OFF -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build/core -DAVATELIER_WITH_EVENGINE=OFF -DAVATELIER_CI=ON -DAVATELIER_GLM_INCLUDE:PATH="${{ github.workspace }}/ci-glm" -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/core --config Release --parallel 3
       - run: ctest --test-dir build/core -C Release --output-on-failure --no-tests=error
+      - name: Verify documented CPU workflow and MCP protocol
+        if: runner.os == 'Linux'
+        run: |
+          python3 tools/check_docs.py --exe build/core/avatelier
+          python3 tests/scripts/mcp_stdio.py build/core/avatelier
+          python3 tests/scripts/cli_regression.py build/core/avatelier
 
   engine:
     name: Trimmed EVEngine / Windows
@@ -53,3 +65,30 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --target check_modules
       - run: cmake --build build --config Release --target avatelier_engine avatelier_evmesh
+
+  debug:
+    name: Linux Debug + ASan + UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: g-truc/glm
+          ref: 0af55ccecd98d4e5a8d1fad7de25ba429d60e863
+          path: ci-glm
+          persist-credentials: false
+      - name: Instrument Debug binaries
+        run: |
+          cmake -S . -B build/debug -DAVATELIER_WITH_EVENGINE=OFF -DAVATELIER_CI=ON -DAVATELIER_GLM_INCLUDE:PATH="${{ github.workspace }}/ci-glm" -DAVATELIER_ENGINE_TEST=ON \
+            -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ \
+            '-DCMAKE_CXX_FLAGS_DEBUG=-O1 -g1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all'
+          cmake --build build/debug --parallel 3 --target avatelier body_tests skeleton_tests geometry_tests body_physics_tests engine_skeleton_tests
+      - name: Run sanitizer and engine integration tests
+        run: |
+          for test in cli_mcp body skeleton geometry body_physics engine_skeleton; do
+            ctest --test-dir build/debug -R "^$test$" --output-on-failure --no-tests=error
+          done

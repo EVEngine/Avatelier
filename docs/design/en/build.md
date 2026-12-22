@@ -22,3 +22,25 @@ cmake --build build/docs --target docs
 ```
 
 Keep header documentation, bilingual guides and tests in sync with new public APIs.
+
+## Build targets
+
+Use separate build trees for different configurations. Engine integration defaults to ON. The other features below are opt-in. Check the [asset list](../../guide/assets.md) before building optional targets.
+
+| CMake option | Target | Extra requirements |
+| --- | --- | --- |
+| AVATELIER_WITH_EVENGINE=OFF | avatelier | Windows, Linux or macOS. No engine or Vulkan required |
+| AVATELIER_WITH_EVENGINE=ON | check_modules, avatelier_engine, avatelier_evmesh | Recursive submodules and Vulkan SDK |
+| AVATELIER_STUDIO=ON | studio | Windows, engine, NumPy, matching GLBs and NeDO. Forces AVATELIER_PROTORES and AVATELIER_SMPL_VULKAN. See [Studio](../../guide/studio.md) |
+| AVATELIER_PROTORES=ON | avatelier_autopose | Engine tensor sources and zeroerr. See [AutoPose](../autopose.md) |
+| AVATELIER_HAIRDECK=ON | avatelier_hairdeck | Engine sources. AVATELIER_HAIRDECK_VULKAN enables GPU support. See [HairDeck](../../../src/hair/README.md) |
+| AVATELIER_NEDO=ON | avatelier_nedo | Engine tensor sources and [weights](../nedo.md). AVATELIER_NEDO_VULKAN requires shaderc_combined |
+| AVATELIER_LIVE=ON | avatelier_live | Forces NeDO and Vulkan support |
+
+Build Kimodo in a [separate engine tree](../motion.md). Reconfigure after changing options and inspect the cache. See [testing](../../dev/testing.md) for documentation checks.
+
+## Merge and release checks
+
+Open feature PRs against dev and promote stable changes from dev to main. Keep the branch current and pass the three core builds, Windows engine, Linux sanitizer and documentation checks. For the CI configuration set `AVATELIER_CI=ON`, `AVATELIER_WITH_EVENGINE=OFF` and `AVATELIER_GLM_INCLUDE` to the GLM 1.0.1 include root. Linux `AVATELIER_ENGINE_TEST=ON` also requires the EVEngine submodule.
+
+Wait for main push checks before tagging. Follow the [release procedure](../dev/release.md) to verify and promote the candidate.
