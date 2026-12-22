@@ -432,11 +432,29 @@ class Kimodo
             std::chrono::steady_clock::now() + std::chrono::seconds(seconds_setting("AVATELIER_KIMODO_TIMEOUT", 120));
         Job *job = current;
         std::atomic_bool expired{false};
-        std::condition_variable_any stopSignal;
-        std::mutex waitMutex;
-        std::jthread watchdog([&](std::stop_token stop) {
-            std::unique_lock lock(waitMutex);
-            while (!stop.stop_requested())
+        // Apple libc++ on macOS 15 lacks jthread and stop_token.
+        struct Watchdog
+        {
+            std::mutex mutex;
+            std::condition_variable signal;
+            bool stopped = false;
+            std::thread worker;
+
+            ~Watchdog()
+            {
+                if (!worker.joinable())
+                    return;
+                {
+                    std::lock_guard lock(mutex);
+                    stopped = true;
+                }
+                signal.notify_one();
+                worker.join();
+            }
+        } watchdog;
+        watchdog.worker = std::thread([&] {
+            std::unique_lock lock(watchdog.mutex);
+            while (!watchdog.stopped)
             {
                 if ((job && job->cancelled) || std::chrono::steady_clock::now() >= deadline)
                 {
@@ -450,7 +468,7 @@ class Kimodo
                     }
                     return;
                 }
-                stopSignal.wait_for(lock, stop, 20ms, [] { return false; });
+                watchdog.signal.wait_for(lock, 20ms, [&] { return watchdog.stopped; });
             }
         });
         try
