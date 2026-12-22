@@ -20,7 +20,7 @@ struct ContactWorld : BodySurface
     {
         int vertex, region;
         P rest, n, p{}, previous{}, normal{}, offset{}, slip{}, velocity{}, warm{};
-        std::vector<int> near;
+        std::vector<int> neighbors;
         int segment = -1;
         float area = 0;
         bool abdomen = false;
@@ -35,7 +35,7 @@ struct ContactWorld : BodySurface
     template <class Visit> void stencil(int i, Visit visit)
     {
         visit(nodes[i], 1.f);
-        for (int j : nodes[i].near)
+        for (int j : nodes[i].neighbors)
         {
             float w = kernel(nodes[i].rest - nodes[j].rest);
             if (w > 0)
@@ -167,11 +167,11 @@ struct ContactWorld : BodySurface
             for (int a : f)
                 for (int b : f)
                     if (a != b)
-                        nodes[a].near.push_back(b);
+                        nodes[a].neighbors.push_back(b);
         }
         for (auto &a : nodes)
         {
-            auto &list = a.near;
+            auto &list = a.neighbors;
             std::sort(list.begin(), list.end());
             list.erase(std::unique(list.begin(), list.end()), list.end());
         }

@@ -63,7 +63,7 @@ struct ContactTissue : ContactWorld
         {
             size_t end = ids.size();
             for (size_t k = 0; k < end; k++)
-                for (int j : nodes[ids[k]].near)
+                for (int j : nodes[ids[k]].neighbors)
                     add(j);
         }
         std::vector<avatelier::TissuePoint> inner, outer;
@@ -72,9 +72,9 @@ struct ContactTissue : ContactWorld
         {
             auto &a = nodes[i];
             float pressure = 0;
-            for (int j : a.near)
+            for (int j : a.neighbors)
                 pressure += depth[j];
-            pressure /= std::max(1.f, float(a.near.size()));
+            pressure /= std::max(1.f, float(a.neighbors.size()));
             a.slip = limit(a.slip * std::exp(-12.f * dt) + drag[i], .003f);
             P p = a.p + a.slip + a.normal * (.24f * std::max(0.f, pressure - depth[i]));
             P q = p - a.normal * .012f;
@@ -206,7 +206,7 @@ struct ContactTissue : ContactWorld
                 continue;
             displaced += a.area * std::max(0.f, -glm::dot(a.normal, a.offset));
             existing += a.area * std::max(0.f, glm::dot(a.normal, a.offset));
-            if (std::any_of(a.near.begin(), a.near.end(), [&](int j) { return depth[j] > 0; }))
+            if (std::any_of(a.neighbors.begin(), a.neighbors.end(), [&](int j) { return depth[j] > 0; }))
                 continue;
             float d = std::sqrt(distance2);
             float weight = glm::smoothstep(.012f, .027f, d) * (1 - glm::smoothstep(.027f, .065f, d));
@@ -245,7 +245,7 @@ struct ContactTissue : ContactWorld
             if ((gravity && sq(vec((*gravity)[i])) > 1.e-12f) || sq(nodes[i].offset) > 1.e-10f || sq(lift[i]) > 1.e-10f)
             {
                 affected[i] = 1;
-                for (int j : nodes[i].near)
+                for (int j : nodes[i].neighbors)
                     affected[j] = 1;
             }
         for (int block : blocks)
@@ -280,7 +280,7 @@ struct ContactTissue : ContactWorld
                         total += w * w;
                     };
                     blend(a);
-                    for (int j : a.near)
+                    for (int j : a.neighbors)
                         blend(nodes[j]);
                     if (total > 1e-6f)
                     {
