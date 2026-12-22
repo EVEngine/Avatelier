@@ -7,7 +7,7 @@ The [NeDO network](https://github.com/zhojyu/nedo/blob/7fdfb8c074c44d8257089f992
 From the repository root in PowerShell with the EVEngine submodule present:
 
 ~~~powershell
-New-Item -ItemType Directory -Force build
+New-Item -ItemType Directory -Force build, data/garment
 Invoke-WebRequest https://raw.githubusercontent.com/zhojyu/nedo/7fdfb8c074c44d8257089f992e37cb431ed58933/checkpoints/2026-12-05.pt -OutFile data/garment/nedo.pt
 python tools/garment/nedo_weights.py data/garment/nedo.pt data/garment/nedo.bin
 cmake -S . -B build/neural -DAVATELIER_WITH_EVENGINE=OFF -DAVATELIER_NEDO=ON "-DAVATELIER_NEDO_WEIGHTS=$PWD/data/garment/nedo.bin"

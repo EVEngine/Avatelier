@@ -1,160 +1,25 @@
-# Avatelier architecture · draft 1
+# 系统架构 · Architecture {#architecture}
 
-Avatelier turns an editable character recipe into measured body geometry,
-fitted garment parts and a validation report. The first deliverable is a
-single reproducible fit. Neither a renderer nor an LLM should be required
-to test the numerical core.
+## 输入和进程边界
 
-## Ownership and dependency direction
+`apps/avatelier/main.cpp` 分派三个子命令。`body` 和 `garment` 每次调用独立解析输入。Studio 持有窗口内的编辑状态。`mcp` 是常驻的逐行 JSON-RPC 服务。调用者需要自行保留参数、版型和输出文件。[统一配方与修订号](recipe-proposal.md)仍是设计提案。
 
-| Layer | Owns | Inputs → outputs |
+| 模块 | 输入与职责 | 输出和消费者 |
 | --- | --- | --- |
-| Agent frontend (planned) | CLI, MCP, JSON diagnostics, revision checks | request → shared application command |
-| Character service (planned) | recipe validation, build order, cached results | recipe + pinned assets → revision |
-| Body (prototype) | semantic landmarks, measurements, fit constraints | rest-shape positions → measured millimetres and residuals |
-| Pattern (prototype) | gridded panels, cutouts, seam pairs, pins and anchors | .ava → assembled OBJ, cloth model and strain report |
-| Fit and validation (planned) | initial placement, layer order, pose suite, acceptance criteria | panels + body → garment mesh and diagnostics |
-| EVEngine adapter (compile checked) | mesh access, later skeleton, cloth, rendering, export | engine objects ↔ owned snapshots |
+| `src/body` | 从尺寸和 BodyRecipe 生成量体代理或连续角色 | 测量环、骨架、解剖几何、蒙皮表面 |
+| `src/pose` | 用 MotionRig 处理姿态请求、关节和接触约束 | 姿势及动作通道，见[动作](motion.md) |
+| `src/garment` | 解析 .ava，按尺寸求值、离散裁片、建立缝合约束 | 诊断、网格、缝制图和模拟帧 |
+| `apps/studio` | 加载打包模型、编辑角色与服装、驱动实时求解 | 显示网格、本地配置与贴图 |
+| `src/engine`、`src/hair` | 引擎数据适配与可选发片推理 | 引擎网格、发片 GLB |
+| `apps/avatelier/mcp.cpp` | 验证请求，向 Studio 目录传送重力命令或启动 Kimodo 子进程 | 实时统计或动作文件路径 |
 
-The core never retains engine pointers. Use one isolated working mesh per fit.
-Keep garment terminology outside EVEngine. Add reusable constraints to the
-engine only when the existing solver cannot express them.
+## 数据流和限制
 
-## Proposed recipe, not yet a parser
+1. 量体路径从中性几何重新求值，测量用毫米。连续角色路径另做表面拟合和蒙皮。默认 OBJ 的顶点索引不能用于连续 GLB。
+2. 服装 CLI 读取版型和五项尺寸。通过 `--body` 显式传值。固定版型不会自动改成量身裁剪。详见[流程](../guide/workflow.md)。
+3. 工作台每帧通过 `BodyPhysics::step` 推进组织、处理 IK 与接触并发布表面。服装和肩部实验消费该表面。[逐帧顺序](body.md)说明历史状态与约束边界。
+4. MCP 只提供[两个工具](../guide/mcp.md)。列出工具不会加载模型。重力依赖运行中的工作台，Kimodo 依赖独立 Vulkan 程序和权重。
 
-```json
-{
-  "schema": 1,
-  "template": "demo-body@1",
-  "pose": "bind",
-  "targets_mm": {"waist": 800},
-  "locked_weights": {},
-  "outfit": [{"pattern": "waistband@1", "ease_mm": 20}]
-}
-```
+## 构建边界
 
-A template must bind its mesh digest, vertex ordering, units, bind pose,
-skeleton identity, ordered rings, morph names, valid ranges and response
-directions together. Reject a topology mismatch before indexing. Import
-positions in metres, Y up. Fit on the unposed body without clothes or hair.
-A ring follows the authored vertex path including the closing edge. It is
-not a horizontal plane cut. Never infer a waist from a bounding box.
-
-Store author intent separately from resolved weights. Reject a locked driver
-that also has a target. Validate monotonicity when authoring templates.
-The current bisection solver supports a single monotone driver in [0, 1],
-with 0.1 mm default tolerance and up to 32 midpoint evaluations. Residual
-is measured minus requested. An unreachable target returns an endpoint
-with non-success status. A precision limit is distinct from an impossible
-range. Never silently commit either result. Coupled measurements need a
-bounded multi-variable solve with residuals for every target.
-
-## First end-to-end acceptance case
-
-1. Import a licensed body with a named waist morph, known vertex loop and
-   documented scale. Verify neutral and endpoint measurements independently.
-2. On an exclusive mesh call fit_mesh_ring. The adapter reads CPU positions
-   with Mesh::computeMorphedPositions and restores the input weight on exit.
-   GPU dirty state may change. Commit a successful weight separately, then
-   measure the committed state again before any downstream job.
-3. A measured 800 mm waist plus 20 mm ease gives an 820 mm finished band.
-   Seam allowance extends the cut outline only. Preserve panel coordinates
-   for UVs. Reject mismatched seam directions or lengths before simulation.
-4. Place the band around the waist, triangulate, then use ClothModel and
-   Cloth3D. Verify rest lengths survive placement before testing contact.
-   Report strain, penetration depth and failed pose by part. Add layered
-   garments only after a single band passes.
-5. Changing body weights invalidates measurements, skeleton fit, panels,
-   drape and pose reports. A material colour edit invalidates preview only.
-   For skeleton changes clone AnimSkeleton, update bind-local transforms,
-   rebuild inverse binds and verify neutral skinning before animation tests.
-
-## Agent contract (planned)
-
-Expose inspect, fit, validate and export through one versioned service.
-Each mutation requires the input revision. Return measured values, units,
-residuals, part identifiers and a new revision on success. Reject stale
-requests. The same recipe and asset revisions must reproduce measurements
-within tolerance. Do not promise bitwise GPU determinism.
-
-## Current boundary
-
-The executable uses a synthetic square ring. The EVEngine adapter compiles
-against real headers, but is not linked into that example. The next milestone
-is a native integration test with a real mesh and both success and rollback
-cases. The engine superbuild currently produces object targets in a separate
-CMake graph. Integrate a native host in that graph or expose an explicit
-linkable engine target before shipping a CLI. Do not glob object files.
-
-## Original mannequin v1
-
-The source of body geometry is Avatelier's procedural section model. The
-import scenario above is an interoperability test, not a dependency on a
-third-party human template. Direct dimensions drive the authored section
-loops. The inverse solver remains useful for indirect and correlated controls.
-Preserve the loop IDs within this version. A future continuous mesh needs a
-new topology version and explicit landmark migration. Test shoulder and hip
-deformation before committing to a production rig.
-
-## Anatomy core · first implementation
-
-The public entry point is `include/avatelier/body/anatomy.hpp`. Version 1 covers the
-two arms of the original fitting proxy. Keep four responsibilities distinct.
-
-| Stage | Input | Output and invariant |
-| --- | --- | --- |
-| Author | BodyRecipe | Body dimensions in mm, independent side controls, no engine pointers |
-| Resolve | Neutral template and ArmRegion | Shoulder, elbow, wrist and two attachment landmarks in mm |
-| Shape | Chain and regional controls | Displaced vertices in metres with unchanged indices |
-| Measure | Final geometry and named rings | Circumferences in mm for fitting and future pattern drafting |
-
-```cpp
-avatelier::BodyRecipe recipe;
-recipe.left = {1.15, 1.05, 16, 4, 6};
-auto before = avatelier::evaluate_body(recipe);
-auto fit = avatelier::fit_upper_arm(recipe, avatelier::Side::left, 390);
-if (fit.status == avatelier::FitStatus::matched) {
-    recipe.left.muscle_mm = 20 * fit.weight;
-    auto after = avatelier::evaluate_body(recipe);
-    // Check after.left.upper_mm against the target before drafting a sleeve.
-}
-```
-
-Each evaluation starts at neutral. The elbow inherits upper arm scale. The
-wrist inherits elbow translation and forearm scale. Fingers are represented by
-a rigid hand end. Origin and insertion are authored fractions of the two
-segments, not clinical attachment coordinates. The current template is in
-the XY plane with +Z forward. The belly, elbow ridge and fat profiles add
-radial displacements to horizontal rings. The resulting shoulder-to-wrist
-landmarks are independent of the shape offsets.
-
-The solver samples a disposable recipe, holding every other channel fixed.
-For a missed target report the residual and leave the original recipe intact.
-The implementation rebuilds the full proxy for each sample. Optimize by
-caching neutral rows only after profiling. Never reuse prior deformed positions
-as a base. Future regional solvers must test neutral identity, side isolation,
-locked measurements, connectivity and round-trip fit. Do not serialize vertex
-offsets as semantic names. Changing ring layouts requires a new template ID.
-
-### Next integration boundaries
-
-- Replace fixed XY section directions with bone-local frames for posing.
-- The 25-joint bind hierarchy keeps the soles grounded. For asymmetrical legs decide
-  whether height or leg length is locked before solving for trunk length.
-- Export named landmarks and measured loops to patterns. A sleeve must use
-  the measured arm surface plus ease rather than inferred muscle values.
-- Keep EVEngine animation bind transforms and render handles in the adapter.
-  No skinning, tissue simulation or continuous joint topology is produced yet.
-
-## Internal geometry v1
-
-The optional anatomy_geometry pass resolves the same BodyRecipe as the surface.
-Each loft uses a segment-local orthonormal frame, 24 samples per elliptical ring,
-an axial fraction, two radius multipliers and a depth displacement. The first and
-last vertices are attachment endpoints. The arm belly terminates at 86 percent
-of the upper segment with a forward offset. The tendon begins at that point
-and ends at the forearm insertion. Thickness parameters change the corresponding
-part only. The fitted surface still uses its existing displacement model.
-Part-local faces are zero based. The OBJ writer rebases only emitted parts.
-Validate edge pairing, signed volume and nondegenerate faces per part. These
-checks do not establish freedom from intersections between different tissues.
+CPU 目标包含 `avatelier_body`、`avatelier_pattern` 和命令行程序。EVEngine 以独立 CMake 工程配置，`check_modules` 校验模块。Studio 使用独立宿主和资源打包步骤。参见[构建矩阵](dev/build.md)和[资源清单](../guide/assets.md)。

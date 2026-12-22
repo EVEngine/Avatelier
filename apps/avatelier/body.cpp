@@ -26,11 +26,11 @@ const char body_usage[] =
 bool decode(const std::string &text, double &value) { return parse_number(text.c_str(), value); }
 bool group(const std::vector<std::string> &fields, std::size_t count, std::vector<double> &values)
 {
+    values.clear();
     if (fields.empty())
         return true;
     if (fields.size() != count)
         return false;
-    values.clear();
     for (const auto &field : fields)
     {
         double value;

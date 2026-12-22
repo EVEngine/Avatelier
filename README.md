@@ -1,65 +1,48 @@
 # Avatelier
 
-给 AI agent 和人一起用的开源角色与服装工具。一份带修订号的角色配方生成可测量的人体、合身的服装和一份校验报告。数值结果不依赖渲染器，也不依赖大模型。
+Avatelier 是面向角色和服装设计的 C++20 工具集。你可以从五项尺寸生成量体网格，导出带蒙皮的角色，或者用同一组尺寸检查裁片与接缝。Windows 工作台提供交互编辑和试穿。
 
-人和 agent 改的是同一份配方。人打开 Studio 看和改。agent 用同一条 `avatelier` 命令：直接运行是命令行，`avatelier mcp` 则用 MCP 提供同一套操作。
+[中文入门](docs/guide/zh/start.md) · [English quick start](docs/guide/en/start.md) · [CLI](docs/guide/cli.md) · [架构](docs/design/architecture.md)
 
-| 入口 | 作用 |
-| --- | --- |
-| `avatelier body` | 按配方生成人台，导出 OBJ、GLB、骨骼或解剖层 |
-| `avatelier garment` | 编译版型，检查缝合、合身和布料 |
-| `avatelier mcp` | 本进程的 stdio MCP：Studio 重力和 Kimodo 动作。不依赖 Python 的 MCP 库 |
-| Studio | 体型、脸、头发、服装和姿势的视窗。人先打开它，agent 再连到这个窗口 |
+## 选择入口
 
-`avatelier_fit_example` 只留在测试里，核对一条 600–1000 mm 的合成截面。
+| 任务 | CLI | Studio | MCP |
+| --- | --- | --- | --- |
+| 人体与解剖层 | `avatelier body` 导出 OBJ、GLB、骨架 JSON | 调整体型、五官、姿势，查看分层 | 未开放 |
+| 服装 | `avatelier garment` 编译、检查、模拟 | 试穿、绘制贴图 | 未开放 |
+| 实时重力 | 通过 `avatelier mcp` 连接 | 当前窗口的皮肤视图 | `avatelier_simulate_gravity` |
+| 文本生成动作 | 独立程序 `avatelier_kimodo` | 生成、导入、编辑与导出动作 CSV | `avatelier_kimodo_generate` |
 
-## 文档
+## 先运行 CPU 示例
 
-| | 中文 | English |
-| --- | --- | --- |
-| 使用 | [生成人台](docs/guide/zh/start.md) | [Generate a mannequin](docs/guide/en/start.md) |
-| 命令细节 | [现有命令](docs/guide/cli.md) | [Current commands](docs/guide/cli.md) |
-| 人体求解 | [一帧怎么算](docs/design/body.md) | [Frame order](docs/design/body.md) |
-| 皮肤与肌肉 | [皮肤、筋膜与肌肉骨骼](docs/design/skin-tissue.md) | [Skin, fascia and muscles](docs/design/skin-tissue.md) |
-| 构建 | [引擎与 CI](docs/design/dev/build.md) | [Engine and CI](docs/design/en/build.md) |
+从仓库根目录使用 CMake 3.24+ 和支持 C++20 的 C/C++ 工具链。此路径无需 Vulkan、模型权重或 EVEngine。以下使用单配置生成器。
 
-## 构建
-
-需要 Git、CMake 3.24+、Python 3、C++20 编译器和 Vulkan SDK。Windows 上先安装 Visual Studio 的 C++ 工具。第一次配置 EVEngine 需要网络。
-
-只编译人体、服装和测试，不构建引擎：
-
-```powershell
+~~~sh
 cmake -S . -B build/core -DAVATELIER_WITH_EVENGINE=OFF -DCMAKE_BUILD_TYPE=Release
-cmake --build build/core --config Release
+cmake --build build/core --config Release --parallel 3
 ctest --test-dir build/core -C Release --output-on-failure
-```
+./build/core/avatelier body 1750 420 960 800 980 > build/body.obj
+./build/core/avatelier garment data/patterns/vest.ava --check
+~~~
 
-包含 EVEngine 时：
+Visual Studio 生成器使用 `build/core/Release/avatelier.exe`。OBJ 重定向请用 PowerShell 7.4+ 或 cmd。最后一条命令返回 JSON，检查 `ok`、`particles` 和 `seams`。编译成功仍需检查尺码和动态穿插。
 
-```powershell
-git submodule update --init --recursive
-cmake -S . -B build
-cmake --build build --config Release --target check_modules
-cmake --build build --config Release --target avatelier_engine
-```
+## 继续使用
 
-## 目录
+- [完整流程](docs/guide/workflow.md) · [版型语言](docs/design/garments.md) · [文件格式](docs/reference/formats.md)
+- [Studio 操作](docs/guide/studio.md) · [资源准备](docs/guide/assets.md) · [HairDeck](src/hair/README.md)
+- [MCP 接入](docs/guide/mcp.md) · [故障排查](docs/guide/troubleshooting.md)
+- [构建与 CI](docs/design/dev/build.md) · [Build and CI](docs/design/en/build.md) · [测试](docs/dev/testing.md) · [发布](docs/design/dev/release.md)
+- [人体运行时](docs/design/body.md) · [皮肤、筋膜与肌肉骨骼](docs/design/skin-tissue.md) · [研究索引](docs/design/studies/index.md) · [路线图](docs/roadmap.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
 
-```text
-apps/avatelier     命令行与 MCP
-apps/studio        人物工作台
-src/body           人台、骨骼、脸、解剖和软组织
-src/pose           摆姿与动作
-src/garment        版型、缝合和布料
-src/hair           发片生成
-src/engine         EVEngine 网格适配
-data/patterns      示例版型
-data/hair          四款发型
-data/studio        Studio 笔尖
-data/reference     测量表和骨骼常量
-docs/guide         使用说明
-docs/design        设计和求解约定
-```
+## C++ API 参考
 
-求解器保持现在的一帧结构：`BodyPhysics::step` 先推进组织，再做 IK 和接触，最后发布一个表面。衣服和肩部研究读这个表面。
+安装 Doxygen 后，从公开头文件生成按模块组织的 API 文档、源码浏览页和 XML 索引。无需初始化引擎子模块。
+
+~~~sh
+cmake -S docs -B build/docs
+cmake --build build/docs --target docs
+python3 tools/check_docs.py --site build/docs/html
+~~~
+
+打开 `build/docs/html/cpp_api.html`，从量体与角色、组织与接触、姿势与动作、服装与布料、引擎适配五个模块进入。页面直接展示[可运行的 C++ 示例](examples/authoring.cpp)。[测试说明](docs/dev/testing.md)列出了编译和验证命令。

@@ -36,6 +36,12 @@ jobs:
         run: cmake -S . -B build/core -DAVATELIER_WITH_EVENGINE=OFF -DAVATELIER_CI=ON -DAVATELIER_GLM_INCLUDE:PATH="${{ github.workspace }}/ci-glm" -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/core --config Release --parallel 3
       - run: ctest --test-dir build/core -C Release --output-on-failure --no-tests=error
+      - name: Verify documented CPU workflow and MCP protocol
+        if: runner.os == 'Linux'
+        run: |
+          python3 tools/check_docs.py --exe build/core/avatelier
+          python3 tests/scripts/mcp_stdio.py build/core/avatelier
+          python3 tests/scripts/cli_regression.py build/core/avatelier
 
   engine:
     name: Trimmed EVEngine / Windows

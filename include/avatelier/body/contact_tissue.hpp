@@ -1,14 +1,27 @@
+/** @file
+ * @ingroup physiology
+ * @brief Local soft-tissue response around contact nodes.
+ */
 #pragma once
 #include "avatelier/body/contact_world.hpp"
 namespace avatelier
 {
-// Stable node IDs carry the state; only the active XPBD stencil is rebuilt.
+/// Persistent XPBD contact response indexed by stable body nodes. Only the active neighbourhood is
+/// rebuilt each frame.
 struct ContactTissue : ContactWorld
 {
+    /// Detect and resolve contacts for the supplied pose over dt seconds using the requested softness.
+    /// @param pose Palette for the current step.
+    /// @param dt Elapsed seconds.
+    /// @param softness Contact compliance scale.
     void solve(const BodyPose &pose, float dt, float softness)
     {
         resolve(dt, detect(pose, softness));
     }
+    /// Integrate the active two-layer patches from the accepted hit set and transfer their response to
+    /// persistent node state.
+    /// @param dt Elapsed seconds.
+    /// @param hits Accepted per-node contact candidates.
     void resolve(float dt, std::vector<Hit> hits)
     {
         armBody = armFold = legPair = handBody = 0;
@@ -178,6 +191,9 @@ struct ContactTissue : ContactWorld
     // First-order volume change integral over the front abdominal surface.
     // Keep the return field separate so it cannot feed back into XPBD.
     std::vector<P> lift;
+    /// Estimate indentation volume from abdominal depths and distribute compensating bulge separately
+    /// from the solver history.
+    /// @param depth Indentation depth per node in metres.
     void redistribute(const std::vector<float> &depth)
     {
         displaced = returned = bulge = 0;
@@ -225,6 +241,11 @@ struct ContactTissue : ContactWorld
             }
     }
     float gravityPeakMm = 0;
+    /// Commit the accepted palette and any deformed positions and normals to the surface. The mark
+    /// callback supplies optional debug visualization.
+    /// @param pose Current pose for publication.
+    /// @param debug Enable marking for visualization.
+    /// @param mark Callback receiving affected vertex indices.
     template <class Mark> void publish(const BodyPose &pose, bool debug, Mark mark)
     {
         const auto *gravity = layers.empty() ? nullptr : &layers;

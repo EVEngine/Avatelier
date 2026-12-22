@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Tissue layer evaluation and temporal state.
+ */
 #pragma once
 #include "avatelier/body/body_rig.hpp"
 #include "avatelier/body/contact_world.hpp"
@@ -7,18 +11,22 @@
 
 namespace avatelier
 {
+/// Estimate tissue depth in mm from the node region and front/back bind position for the packed proxy.
+/// @param node Contact sample with region and bind position in metres.
+/// @return Approximate depth in mm for the gravity model.
 inline float proxyThicknessMm(const ContactWorld::Node &node)
 {
     return node.region ? 7.f : node.rest.z > 0 ? 30.f : 20.f;
 }
-// A packed rig has no native Character topology. Evaluate the existing
-// fascia solver on the actual contact nodes, in the native rig scale.
+/// Evaluate muscle and fascia displacements on packed contact nodes when native character vertex
+/// indices are unavailable.
 struct ProxyMuscles
 {
     TissueHistory history;
     std::vector<Vec3> combined;
     size_t contacts = 0;
     float peakMm = 0;
+    /// Drop cached muscle results and peak displacement before changing poses or contact topology.
     void reset()
     {
         history = {};
@@ -26,6 +34,15 @@ struct ProxyMuscles
         contacts = 0;
         peakMm = 0;
     }
+    /// Combine muscle drives with an optional gravity vector per node. The returned view borrows the
+    /// combined buffer until reset or reevaluation.
+    /// @param world Bound contact mesh.
+    /// @param pose Current skinning palette.
+    /// @param rig Rig matching the packed controls.
+    /// @param motion Solved joint frames for this update.
+    /// @param gravity Optional node displacements in metres.
+    /// @param drives Named muscle activations.
+    /// @return Borrowed node offsets in metres, including gravity when supplied.
     std::span<const Vec3> evaluate(const ContactWorld &world, const BodyPose &pose, const MotionRig &rig,
                                    const MotionResult &motion, std::span<const Vec3> gravity,
                                    const std::map<std::string, MuscleDrive> &drives)
@@ -67,7 +84,10 @@ struct ProxyMuscles
         }
         return combined;
     }
-    // Optional preview drive for rigs without an authored activation track.
+    /// Derive short-head biceps preview activation independently per arm from elbow flexion above five
+    /// degrees, capped at 0.35.
+    /// @param motion Solved channels containing left and right elbow angles in degrees.
+    /// @return Preview drives keyed by short-head biceps names.
     static std::map<std::string, MuscleDrive> flexion(const MotionResult &motion)
     {
         std::map<std::string, MuscleDrive> drives;
@@ -80,7 +100,9 @@ struct ProxyMuscles
         return drives;
     }
 };
-// Fast proxy backend for packed rigs. Local command handling stays in the host.
+/// Maintain a gravity solver bound to packed contact nodes and expose its latest displacement field and
+/// error state.
+/// The host remains responsible for handling external commands.
 struct ProxyGravity
 {
     using P = avatelier::PointMm;
@@ -90,6 +112,8 @@ struct ProxyGravity
     bool enabled = true, active = false;
     unsigned frames = 0;
     std::string error;
+    /// Release the bound gravity solver and cached results so the next eligible frame rebinds the
+    /// current geometry.
     void invalidate()
     {
         tissue.reset();
@@ -98,11 +122,16 @@ struct ProxyGravity
         active = false;
         error.clear();
     }
+    /// Flip the gravity switch and discard dynamics from the previous setting.
     void toggle()
     {
         enabled = !enabled;
         invalidate();
     }
+    /// Extract the three linear basis columns of a pose matrix as a rigid frame with zero translation.
+    /// Supply an unscaled rotation.
+    /// @param m Pose matrix with rotation in its first three columns.
+    /// @return A rigid basis with no translation.
     static avatelier::RigidMotion rotation(const glm::mat4 &m)
     {
         auto col = [&](int i) {
@@ -111,6 +140,11 @@ struct ProxyGravity
         };
         return {col(0), col(1), col(2), {}};
     }
+    /// Advance gravity by dt seconds for an enabled female pose. A failed update stores an error and
+    /// suspends further steps until invalidation.
+    /// @param s Contact mesh for the current body shape.
+    /// @param pose Current pose and template selection.
+    /// @param dt Elapsed seconds.
     void step(const ContactWorld &s, const BodyPose &pose, float dt)
     {
         active = false;
@@ -152,7 +186,8 @@ struct ProxyGravity
     }
 };
 
-// A single driver owns both histories; a topology change resets both.
+/// Coordinate per-frame gravity and optional detailed muscle previews, tracking revisions to reject
+/// stale background results.
 struct LayerStack : ProxyGravity
 {
     ProxyMuscles muscles;
@@ -162,6 +197,7 @@ struct LayerStack : ProxyGravity
     std::string previewError;
     float stable = 0, blend = 0;
     std::vector<Vec3> blended;
+    /// Invalidate pending preview results and clear the muscle blend while preserving gravity history.
     void discard()
     {
         ++revision;
@@ -171,16 +207,28 @@ struct LayerStack : ProxyGravity
         evaluatedPose.clear();
         blended.clear();
     }
+    /// Invalidate both gravity and muscle caches after a change to the underlying node layout.
     void invalidate()
     {
         ProxyGravity::invalidate();
         discard();
     }
+    /// Switch gravity and restart both histories so the preview cannot blend across incompatible
+    /// settings.
     void toggle()
     {
         enabled = !enabled;
         invalidate();
     }
+    /// Advance the layers by dt seconds. Consume the returned node offsets before the next update.
+    /// While a preview is pending the foreground gravity field remains available.
+    /// @param world Bound contact mesh.
+    /// @param pose Skinning palette for the frame.
+    /// @param controls Rig and accepted pose controls.
+    /// @param dt Elapsed seconds.
+    /// @param detailed Enable muscle evaluation when the rig is active.
+    /// @param background Allow asynchronous preview after the pose settles.
+    /// @return Current per-node field, valid until the next layer update.
     std::span<const Vec3> advance(const ContactWorld &world, const BodyPose &pose, const BodyRig &controls, float dt,
                                   bool detailed, bool background = false)
     {
@@ -250,8 +298,8 @@ struct LayerStack : ProxyGravity
     }
 };
 
-// Detailed backend for native rigs. Use the final skin delta ONCE. Fascia and
-// skin slide are already included by body_layers and must not be added again.
+/// Native character backend that computes one combined skin delta relative to ordinary skinning. Apply
+/// this delta only once.
 class AnatomicalLayers
 {
     GravityTissue gravity;
@@ -260,15 +308,27 @@ class AnatomicalLayers
     Character bind;
 
   public:
+    /// Initialize gravity and the reference skin from a matching bind character. The backend stores its
+    /// own copy.
+    /// @param character Reference skin, weights and skeleton.
     explicit AnatomicalLayers(const Character &character) : gravity(character), bind(character)
     {
     }
+    /// Clear gravity, tissue history and cached offsets at a discontinuity.
     void reset()
     {
         gravity.reset();
         history = {};
         offsets.clear();
     }
+    /// Evaluate the posed layers for dt seconds under world acceleration in mm/s². Cache skin offsets
+    /// in metres for project().
+    /// @param rig Rig matching the reference character.
+    /// @param pose Solved frames for the current time.
+    /// @param activation Activation by muscle name.
+    /// @param dt Elapsed seconds.
+    /// @param acceleration World acceleration in mm/s².
+    /// @return Posed muscle and skin layers with deformation diagnostics.
     BodyMuscles evaluate(const MotionRig &rig, const MotionResult &pose, const Channels &activation, double dt,
                          PointMm acceleration = {0, -9810, 0})
     {
@@ -283,7 +343,11 @@ class AnatomicalLayers
                 offsets[i][k] = skin[i][k] - raw.positions[i][k];
         return result;
     }
-    // Explicit proxy-to-native correspondence, never nearest-index guessing.
+    /// Gather the last evaluated offsets by native vertex index. Supply one valid index per contact
+    /// node in node order.
+    /// @param world Destination contact topology.
+    /// @param map Native vertex index for each destination node.
+    /// @return An owned displacement array ordered like the contact nodes.
     std::vector<Vec3> project(const ContactWorld &world, std::span<const unsigned> map) const
     {
         if (map.size() != world.nodes.size())

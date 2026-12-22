@@ -1,0 +1,56 @@
+/**
+@page cpp_api C++ API 使用指南 · API guide
+
+从任务选择模块。各模块直接列出公开头文件，点进文件可查看类型、函数签名、默认参数和源码。
+Include paths start at the repository's include directory. All targets require C++20.
+
+- @ref measurements — 量体、单通道拟合、骨架与角色导出
+- @ref physiology — 接触、组织与表面发布
+- @ref posing — 姿势与运动
+- @ref clothing — 裁片编译、报告和模拟
+- @ref adapters — EVEngine 适配
+- @ref avatelier — 按命名空间查找全部符号
+
+@section cpp_example 从配方到服装 · Working example
+
+以下程序直接取自 examples/authoring.cpp。链接 avatelier_pattern 会传递 avatelier_body。
+传入版型文件路径，程序比较腰围、求解肘关节姿势并输出初始帧和两步模拟的应变。
+姿势求解与服装模拟分别使用同一份配方。这里没有把摆姿后的顶点传给布料求解器。
+
+@code{.sh}
+cmake -S . -B build/core -DAVATELIER_WITH_EVENGINE=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build/core --config Release --target avatelier_api_example
+ctest --test-dir build/core -C Release -R "^api_example$" -V
+@endcode
+
+@include authoring.cpp
+
+@section cpp_units 单位与生命周期 · Units and ownership
+
+- @ref avatelier::BodySnapshot 持有量体网格。Ring 是借用视图，应与生成它的网格配套使用。网格坐标为米，围度和关节位置为毫米。
+- @ref avatelier::Character 是连续蒙皮角色。与量体代理的拓扑不同，不可互换顶点索引。
+- @ref avatelier::Garment 的 positions_mm 使用毫米。模拟会更新服装，需保留初始状态时先复制一份。
+- @ref avatelier::Motion 表示服装帧统计。人体姿势求解结果使用 @ref avatelier::MotionResult 。
+*/
+
+/** @defgroup measurements 量体与角色 · Body and character
+ * Link avatelier_body. Start with @ref avatelier::BodyRecipe and @ref avatelier::evaluate_body.
+ * Measure a closed ring with @ref avatelier::circumference_mm or fit one control with @ref avatelier::fit_channel.
+ * Use @ref avatelier::build_character and @ref avatelier::write_glb for skinned exports.
+ */
+/** @defgroup physiology 组织与接触 · Tissue and contact
+ * @ref avatelier::BodyPhysics::step publishes a frame. The avatelier_body_physics target requires GLM.
+ * For standalone gravity see @ref avatelier::GravityTissue.
+ */
+/** @defgroup posing 姿势与动作 · Pose and motion
+ * Link avatelier_body for @ref avatelier::MotionRig and @ref avatelier::AutoPose.
+ * ProtoRes and Vulkan backends require separate build options. See @ref dev_en.
+ */
+/** @defgroup clothing 服装与布料 · Garment and cloth
+ * Link avatelier_pattern. Feed @ref garment_guide text to @ref avatelier::compile_pattern,
+ * then pass the resulting garment to @ref avatelier::simulate. See @ref cpp_example.
+ */
+/** @defgroup adapters 引擎适配 · Engine adapters
+ * Enable AVATELIER_WITH_EVENGINE for @ref avatelier::fit_mesh_ring and @ref avatelier::to_engine_skeleton.
+ * See @ref dev_zh for submodule and SDK requirements.
+ */
