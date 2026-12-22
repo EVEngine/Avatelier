@@ -44,6 +44,17 @@ cmake --build build --config Release --target check_modules
 cmake --build build --config Release --target avatelier_engine
 ```
 
+### Studio 桌面工作台
+
+Windows、Linux 和 macOS 使用同一套构建命令。先初始化子模块并安装 Vulkan SDK，macOS 还需要 MoltenVK。Linux 的窗口和音频开发包见 [CI 配置](.github/workflows/ci.yml)。
+
+```sh
+cmake -S . -B build -DAVATELIER_STUDIO=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --target avatelier_studio_host
+```
+
+上述目标只编译宿主。按 [工作台说明](apps/studio/README.md#开发) 准备人体模型和服装权重后，构建 `studio` 目标，启动 `build/studio/studio`（Windows 使用 `studio.exe`）。
+
 ## 目录
 
 ```text

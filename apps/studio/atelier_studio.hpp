@@ -142,6 +142,8 @@ public:
   graphics::Graphics *gfx = nullptr;
   std::filesystem::path root;
   StudioHair library;
+  graphics::Shader *skinShader=nullptr;
+  void surfaceQuality(graphics::Renderable3D *figure, bool high);
   graphics::Shader *fiberShader=nullptr;
   Mesh *fiberMesh=nullptr, *previousFiberMesh=nullptr;
   glm::vec3 hairCenter{};
@@ -761,8 +763,9 @@ public:
   void history(bool redo) { canvas.history(redo); }
   int init() {
     gfx = graphics::Graphics::create();
-    root =
-        std::getenv("AVATELIER_STUDIO") ? std::getenv("AVATELIER_STUDIO") : ".";
+    root = avatelier::desktop::executableDirectory();
+    if (auto dir = std::getenv("AVATELIER_STUDIO"); dir && *dir)
+      root = std::filesystem::absolute(dir);
     models[0].load(root / "male.bin");
     library.root=std::filesystem::absolute(root);
     models[1].load(root / "female.bin");

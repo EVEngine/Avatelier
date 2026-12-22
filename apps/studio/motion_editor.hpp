@@ -1,4 +1,5 @@
 #pragma once
+#include "desktop.hpp"
 #include <Poco/Process.h>
 #include <Poco/PipeStream.h>
 #include <Poco/JSON/Parser.h>
@@ -70,12 +71,13 @@ class Worker {
     }
 public:
     explicit Worker(fs::path root) {
-        auto exe=root/"km-engine/Release/avatelier_kimodo.exe";
+        auto exe=avatelier::desktop::worker(root/"km-engine","avatelier_kimodo");
         auto model=root.parent_path()/"data/kimodo";
         if(auto p=std::getenv("AVATELIER_KIMODO_EXE"))exe=p;
         if(auto p=std::getenv("AVATELIER_KIMODO_MODEL"))model=p;
-        Poco::Process::Args args{"--mcp","--eve",model.string(),"--out",(root/"studio-motion").string(),
-            "--device",std::getenv("AVATELIER_KIMODO_DEVICE")?std::getenv("AVATELIER_KIMODO_DEVICE"):"R9700"};
+        Poco::Process::Args args{"--mcp","--eve",model.string(),"--out",(root/"studio-motion").string()};
+        if (auto device=std::getenv("AVATELIER_KIMODO_DEVICE"); device && *device)
+            args.insert(args.end(), {"--device",device});
         process=std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(exe.string(),args,&input,&output,nullptr));
         reader=std::make_unique<Poco::PipeInputStream>(output);
         Object::Ptr init=new Object;

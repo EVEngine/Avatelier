@@ -12,6 +12,7 @@ persist studioView={
  figure=null,
  fibers=null,
  cam=null,
+ probe=null,
  keyLight=null,
  fillLight=null,
  fonts=null,
@@ -33,6 +34,8 @@ persist theme={
  clothChips=[[0.087,0.514,0.508],[0.20,0.265,0.39],[0.766,0.255,0.20],[0.86,0.771,0.601],[0.167,0.175,0.213],[0.53,0.675,0.82]],
 }
 persist vm={
+ renderQuality=2,
+ qualityNames=["性能","均衡","高画质","极致画质"],
  skinMode=2,
  skinDebug=false,
  flexPreview=false,
@@ -537,6 +540,7 @@ function motionReplace(action){
  }else motionLoad(mc(action),action==9?"最近生成":"导入动作");
 }
 function motionClick(x,y){
+ if(qualityClick(x,y))return;
  local m=motionUI;
  if(m.typing){m.typing=false;mc(20);}
  if(y<72){
@@ -706,6 +710,70 @@ function selectTab(i){
  vm.page=i;vm.turn=0.0;vm.notice="";
  if(vm.values[30]!=0){vm.values[30]=0;rebuild();}
 }
+// Capture the studio lights once, without baking the current pose into reflections.
+function studioEnvironment(){
+ if(studioView.probe!=null)return true;
+ local probe=gfx.newReflectionProbeCapture();
+ if(probe==null)return false;
+ probe.configure(0.0,1.0,0.0,64,0.1,30.0);
+ local faces=[[0.52,0.61,0.78],[1.35,1.16,0.98],[1.18,1.23,1.32],
+              [0.12,0.13,0.16],[0.68,0.72,0.78],[0.41,0.45,0.54]];
+ foreach(i,c in faces)probe.setSkyFaceColor(i,c[0],c[1],c[2]);
+ probe.setCaptureMask(0);
+ probe.requestCapture();
+ for(local i=0;i<24;i++)if(probe.update(6))break;
+ if(!probe.isCaptureComplete()||!probe.stageCapturedFaces()||!probe.filterAndPublish(64))return false;
+ local cube=probe.getActiveCubemap();
+ if(cube==null)return false;
+ studioView.cam.setEnvMap(cube);
+ studioView.probe=probe;
+ return true;
+}
+
+function setStudioQuality(level){
+ local rc=gfx.getRenderControl(),lit=level>0,high=level>=2;
+ // Hybrid lighting forces MSAA off and bypasses forward material shading.
+ rc.setLightingMode("forwardPlus");
+ // Disable the chain first: it also resets TAA, SSR and RTGI.
+ rc.disable("reflectionChain");
+ rc.disable("ssr");
+ rc.disable("rtgi");
+ rc.enable("aa");
+ if(high)rc.enable("taa");else rc.disable("taa");
+ if(level==1)rc.enable("msaa");else rc.disable("msaa");
+ foreach(feature in ["shadow","ao","gi"]){
+  if(lit)rc.enable(feature);else rc.disable(feature);
+ }
+ if(high)rc.enable("contactShadow");else rc.disable("contactShadow");
+ rc.setPostProcessQuality(high?"high":(lit?"medium":"low"));
+ if(level==3)rc.enable("reflectionChain");
+
+ studioView.keyLight.setCastShadow(lit);
+ if(lit){
+  gfx.setShadowSchemeDirectionalMapSize(high?4096:2048);
+  gfx.setShadowSchemeDirectionalMaxDistance(12.0);
+  studioView.keyLight.setShadowMethod("csm");
+  studioView.keyLight.setShadowStrength(0.78);
+  studioView.keyLight.setShadowBias(high?0.00035:0.0008);
+ }
+ local ibl=false;
+ if(high){
+  try{ibl=studioEnvironment();}
+  catch(error){print("Studio HDR environment unavailable: "+error+"\n");}
+ }
+ studioView.cam.setEnvIntensity(ibl?0.42:0.0);
+ if(ibl)studioView.cam.setAmbient(0.23,0.25,0.28);
+ else studioView.cam.setAmbient(0.32,0.34,0.38);
+ model.studio.surfaceQuality(studioView.figure,high);
+ vm.renderQuality=level;
+}
+
+function qualityClick(x,y){
+ if(x<233||x>=331||y<16||y>=56)return false;
+ setStudioQuality((vm.renderQuality+1)%4);
+ return true;
+}
+
 eve_init=function(){
  vm.pins=array(55,0);vm.joints=array(90,0);vm.rotation=array(12,0);
  gfx.setBackgroundColor(0.753,0.799,0.823,1.0);
@@ -722,9 +790,12 @@ eve_init=function(){
  studioView.fillLight=eve.Light3D();studioView.fillLight.setType("dir");studioView.fillLight.setDirection(0.7,0.5,-0.6);studioView.fillLight.setColor(0.8,0.95,1.2,1.0);
  studioView.fibers=eve.Renderable3D();studioView.fibers.setVisible(false);
  studioView.figure=eve.Renderable3D();studioView.figure.setMetallic(0.0);studioView.figure.setRoughness(0.68);studioView.figure.setTint(1.0,1.0,1.0,1.0);
+ studioView.cam.setClipPlanes(0.02,24.0);
+ setStudioQuality(vm.renderQuality);
  studioView.fonts=eve.Font();studioView.dataFont=studioView.fonts.newFontDataFromFile("studio.ttc",42);
  local letters=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.-:+[]()%!?=,_'人物工作台保存读取本页重置当前已配置失败拖动旋转正面背侧视图部位厘米身高比例长度造型联动仅用于预览切换内层独立编辑全局体头发衣服选择色彩可调节视角关闭返回自动";
  foreach(t in vm.tabs)letters+=t;
+ foreach(t in vm.qualityNames)letters+=t;
  letters+="输入英文提示词回车完成已更新";
  letters+="挥手示例拖动时间线预览作骨盆转向前倾侧脊柱头部俯仰左臂抬起伸肘弯曲腿外展髋膝踝右行走奔跑跳跃失败未找到可用的文件已载入再点一次替换导出编辑正在生成最近并复制路径粘贴提词请英当帧写偏移添加关键删除撤销没有检查模型长采样秒三五快速精细新节调整角度回开面暂停播放循环";
  motionUI.test=mc(17);
@@ -920,6 +991,7 @@ function applyHair(id){
  vm.hairStatus="";vm.values[22]=id;vm.values[30]=0;rebuild();
 }
 function click(x,y){
+ if(qualityClick(x,y))return;
  // Modal editors capture their entire inspector before page-specific commands.
  if(vm.ikOn&&vm.jointId>=0&&x>=968&&y>=72){angleClick(x,y);return;}
 
@@ -1021,6 +1093,13 @@ function auditControls(){
  vm.frameNo++;
  local k=vm.frameNo;
  if(k<=4){
+  click(280,36);
+  local level=(2+k)%4,rc=gfx.getRenderControl();
+  if(vm.renderQuality!=level||studioView.keyLight.getCastShadow()!=(level>0)||
+     rc.isEnabled("contactShadow")!=(level>=2)||rc.isEnabled("ao")!=(level>0)||
+     rc.isEnabled("taa")!=(level>=2)||rc.isEnabled("msaa")!=(level==1)||
+     rc.isEnabled("rtgi")!=(level==3)||rc.isEnabled("ssr")!=(level==3))
+   throw "render quality transition";
   click(414+160*(k-1),40);
   foreach(i,id in vm.pages[vm.page]){
    local f=vm.fields[id];
@@ -1761,6 +1840,8 @@ function header(){
   rect(45-d,21+i,8,1,theme.ink);rect(48+d,21+i,8,1,theme.accent);
  }
  typeAt("AVATELIER",83,18,theme.ink,30);
+ rounded(233,16,98,40,10,inside(233,16,98,40)?theme.hover:theme.cloud);
+ textAt(vm.qualityNames[vm.renderQuality],246,24,theme.ink,16);
  foreach(i,t in vm.tabs){
   local x=334+i*150;
   local hot=inside(x,12,148,51);

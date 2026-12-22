@@ -32,9 +32,13 @@ jobs:
       - run: ctest --test-dir build/core -C Release --output-on-failure --no-tests=error
 
   engine:
-    name: Trimmed EVEngine / Windows
-    runs-on: windows-2025
-    timeout-minutes: 90
+    name: Studio host / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: '3'
     steps:
@@ -42,6 +46,13 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+      - name: Install Linux window and audio dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libxrandr-dev \
+            libxinerama-dev libxext-dev libxss-dev libwayland-dev libxkbcommon-dev \
+            libbz2-dev libpng-dev libxxf86vm-dev libasound2-dev fonts-noto-cjk
       - name: Install Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@d17de7e2f5e50efb5d2123efed18497d3c58c533 # v1
         with:
@@ -50,6 +61,15 @@ jobs:
           github_token: ${{ github.token }}
           cache: true
           cache_save_if: ${{ github.event_name == 'push' }}
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Locate MoltenVK
+        if: runner.os == 'macOS'
+        run: bash third_party/EVEngine/.github/scripts/resolve-vulkan-macos.sh "${{ runner.temp }}/VulkanSDK"
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAVATELIER_STUDIO=ON
       - run: cmake --build build --config Release --target check_modules
-      - run: cmake --build build --config Release --target avatelier_engine avatelier_evmesh
+      - name: Build the Studio executable without external character assets
+        run: cmake --build build --config Release --target avatelier_studio_host
+      - name: Load Studio scripts and native module without external models
+        run: python3 tests/scripts/studio_smoke.py build/studio-engine/bin/Release
+      - name: Check the standalone engine and adapter
+        if: runner.os == 'Windows'
+        run: cmake --build build --config Release --target avatelier_engine avatelier_evmesh

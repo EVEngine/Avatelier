@@ -31,10 +31,8 @@
 #if defined(_WIN32)
 #include <fcntl.h>
 #include <io.h>
-#include <windows.h>
-#elif defined(__APPLE__)
-#include <mach-o/dyld.h>
 #endif
+#include "../desktop_paths.hpp"
 
 namespace {
 using Var = Poco::Dynamic::Var;
@@ -118,36 +116,12 @@ std::filesystem::path find_repo(std::filesystem::path start)
     return {};
 }
 
-std::filesystem::path executable_directory()
-{
-#if defined(_WIN32)
-    std::wstring buffer(32768, L'\0');
-    const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-    if (length == 0 || length >= buffer.size())
-        return {};
-    buffer.resize(length);
-    return std::filesystem::path(buffer).parent_path();
-#elif defined(__APPLE__)
-    char buffer[4096];
-    auto size = static_cast<uint32_t>(sizeof buffer);
-    if (_NSGetExecutablePath(buffer, &size) != 0)
-        return {};
-    std::error_code error;
-    const auto canonical = std::filesystem::weakly_canonical(buffer, error);
-    return (error ? std::filesystem::path(buffer) : canonical).parent_path();
-#else
-    std::error_code error;
-    const auto path = std::filesystem::read_symlink("/proc/self/exe", error);
-    return error ? std::filesystem::path{} : path.parent_path();
-#endif
-}
-
 std::filesystem::path repository()
 {
     std::error_code error;
     auto found = find_repo(std::filesystem::current_path(error));
     if (found.empty())
-        found = find_repo(executable_directory());
+        found = find_repo(avatelier::desktop::executableDirectory());
     return found;
 }
 
@@ -291,23 +265,19 @@ private:
                 return;
             close();
         }
-        const auto exe_name = std::string("avatelier_kimodo")
-#if defined(_WIN32)
-                              + ".exe"
-#endif
-            ;
-        std::filesystem::path exe = root / "build" / "km-engine" / "Release" / exe_name;
+        auto exe = avatelier::desktop::worker(root / "build" / "km-engine", "avatelier_kimodo");
         std::filesystem::path model = root / "data" / "kimodo";
         if (const auto override_exe = environment("AVATELIER_KIMODO_EXE"))
             exe = *override_exe;
         if (const auto override_model = environment("AVATELIER_KIMODO_MODEL"))
             model = *override_model;
         std::filesystem::path out = root / "build" / "mcp-results";
-        const std::string device = environment("AVATELIER_KIMODO_DEVICE").value_or("R9700");
         std::error_code error;
         if (!std::filesystem::is_regular_file(exe, error))
             throw std::runtime_error("Build avatelier_kimodo or set AVATELIER_KIMODO_EXE");
-        Poco::Process::Args args{"--mcp", "--eve", model.string(), "--out", out.string(), "--device", device};
+        Poco::Process::Args args{"--mcp", "--eve", model.string(), "--out", out.string()};
+        if (auto device = environment("AVATELIER_KIMODO_DEVICE"))
+            args.insert(args.end(), {"--device", *device});
         try
         {
             child = std::make_unique<Child>(exe.string(), args, root.string());
@@ -463,7 +433,7 @@ Var gravity(const std::filesystem::path &root, const Var &arguments)
     if (const auto override_folder = environment("AVATELIER_STUDIO"))
         folder = *override_folder;
     std::error_code error;
-    if (!fs::is_regular_file(folder / "eve.exe", error))
+    if (!fs::is_regular_file(avatelier::desktop::worker(folder, "studio"), error))
         throw std::runtime_error("Build and open Avatelier Studio first");
     const std::string key = hex_key();
     const auto request = folder / "gravity.request";
@@ -506,7 +476,7 @@ Var gravity(const std::filesystem::path &root, const Var &arguments)
             return parse_studio(reply);
         std::this_thread::sleep_for(std::chrono::milliseconds(40));
     }
-    throw std::runtime_error("No Studio viewport response. Open studio.exe, exit painting or hand mode, and check AVATELIER_STUDIO.");
+    throw std::runtime_error("No Studio viewport response. Open Studio, exit painting or hand mode, and check AVATELIER_STUDIO.");
 }
 
 Var parse_studio(const std::filesystem::path &reply)
