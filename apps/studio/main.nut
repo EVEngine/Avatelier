@@ -501,6 +501,22 @@ persist motionUI={
  presets=["行走","奔跑","挥手","跳跃"],speeds=["0.5x","1.0x","2.0x"]
 }
 function mc(op,a=0,b=0){return model.studio.motion(op,a,b);}
+function motionInbox(){
+ local m=motionUI;
+ local op=mc(22,(m.dirty||m.busy||m.drag!=0)?1:0);
+ if(op<=0)return;
+ if(op==7){m.dirty=false;return;}
+ if(op==1){
+  m.frame=0;
+  selectTab(4);
+  motionLoad(mc(24),"MCP");
+ }
+ if(op==2){if(m.frame==m.count-1)motionSeek(0);m.playing=true;}
+ if(op==3)m.playing=false;
+ if(op==4){m.playing=false;motionSeek(mc(23));}
+ if(op==5||op==6)m.loop=op==5;
+ mc(25,m.frame,(m.playing?1:0)+(m.loop?2:0));
+}
 function motionSeek(frame){
  local m=motionUI;
  m.frame=frame<0?0:(frame>=m.count?m.count-1:frame);
@@ -1300,6 +1316,7 @@ eve_update=function(dt){
  if(!vm.pending&&!vm.painting&&vm.handSide<0&&model.studio.pollGravity()){
   if(vm.values[0]==0||vm.values[30]!=0){vm.values[0]=1;vm.values[30]=0;rebuild();if(vm.page==4)motionSeek(motionUI.frame);}
  }
+ motionInbox();
  vm.skinDt=dt.tofloat();
  if(vm.page==4){
   if(model.studio.input(3)){eve.bootBench<-true;return;}

@@ -8,7 +8,7 @@
 | --- | --- |
 | `avatelier body` | 按配方生成人台，导出 OBJ、GLB、骨骼或解剖层 |
 | `avatelier garment` | 编译版型，检查缝合、合身和布料 |
-| `avatelier mcp` | 本进程的 stdio MCP：Studio 重力和 Kimodo 动作。不依赖 Python 的 MCP 库 |
+| `avatelier mcp` | 本进程的 stdio MCP：Studio 重力、动作生成与管理、播放、截图和导出。见[工具说明](docs/design/kimodo-mcp.md)。不依赖 Python 的 MCP 库 |
 | Studio | 体型、脸、头发、服装和姿势的视窗。人先打开它，agent 再连到这个窗口 |
 
 `avatelier_fit_example` 只留在测试里，核对一条 600–1000 mm 的合成截面。
