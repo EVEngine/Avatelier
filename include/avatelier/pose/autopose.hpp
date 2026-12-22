@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup posing
+ * @brief Pose prediction from pinned landmarks.
+ */
 #pragma once
 #include <array>
 #include <functional>

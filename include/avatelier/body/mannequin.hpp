@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup measurements
+ * @brief Procedural measurement shells and landmark rings.
+ */
 #pragma once
 #include "avatelier/body/skeleton.hpp"
 #include <array>

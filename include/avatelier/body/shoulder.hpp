@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Shoulder geometry and pose constraints.
+ */
 #pragma once
 #include "avatelier/body/character.hpp"
 #include <span>

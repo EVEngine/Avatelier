@@ -8,6 +8,7 @@ import shlex
 import struct
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,6 +87,42 @@ class SiteLinks(HTMLParser):
         for key, value in attrs:
             if key in ("href", "src") and value:
                 self.urls.add(value)
+
+
+def check_api(xml):
+    """Verify module coverage and contracts using Doxygen's current symbol index."""
+    index = ET.parse(xml / "index.xml")
+    headers = {p.relative_to(ROOT).as_posix() for p in (ROOT / "include/avatelier").rglob("*.hpp")}
+    grouped = set()
+    for group in index.findall("./compound[@kind='group']"):
+        module = ET.parse(xml / (group.attrib["refid"] + ".xml"))
+        for item in module.findall("./compounddef/innerfile"):
+            header = ET.parse(xml / (item.attrib["refid"] + ".xml"))
+            grouped.add(header.find("./compounddef/location").attrib["file"])
+    missing = headers - grouped
+    if missing:
+        raise SystemExit(f"Missing @file or @ingroup in {sorted(missing)}")
+
+    required = {"circumference_mm", "fit_channel", "evaluate_body", "fit_upper_arm",
+                "build_character", "write_glb", "compile_pattern", "simulate"}
+    api = ET.parse(xml / "namespaceavatelier.xml")
+    for member in api.findall(".//memberdef[@kind='function']"):
+        name = member.findtext("name")
+        if name not in required:
+            continue
+        params = {arg.findtext("declname") for arg in member.findall("param")}
+        documented = {p.text for p in member.findall(".//parameterlist[@kind='param']//parametername")}
+        if not params or params != documented:
+            raise SystemExit(f"Check @param entries for {name}: {params ^ documented}")
+        if name != "write_glb" and member.find(".//simplesect[@kind='return']") is None:
+            raise SystemExit(f"Missing @return for {name}")
+        required.remove(name)
+    if required:
+        raise SystemExit(f"Missing API documentation for {sorted(required)}")
+    guide = ET.parse(xml / "cpp_api.xml")
+    if guide.find(".//programlisting[@filename='authoring.cpp']/codeline") is None:
+        raise SystemExit("API guide must include examples/authoring.cpp")
+    print(f"Verified {len(headers)} public headers, API contracts and compiled example listing")
 
 
 def check_site(site):
@@ -175,5 +212,6 @@ if __name__ == "__main__":
     check_sources()
     if options.site:
         check_site(options.site.resolve())
+        check_api(options.site.resolve().parent / "xml")
     if options.exe:
         check_workflow(options.exe.resolve())

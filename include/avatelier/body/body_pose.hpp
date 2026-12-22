@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Skinning inputs and published body surfaces.
+ */
 #pragma once
 #include <array>
 #include <cstdint>

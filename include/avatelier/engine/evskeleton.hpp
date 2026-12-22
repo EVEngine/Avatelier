@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup adapters
+ * @brief Conversion to an EVEngine animation hierarchy.
+ */
 #pragma once
 #include "animation/AnimSkeleton.h"
 #include "avatelier/body/skeleton.hpp"

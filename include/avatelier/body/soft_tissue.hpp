@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Layered soft-tissue simulation.
+ */
 #pragma once
 #include <array>
 #include <span>

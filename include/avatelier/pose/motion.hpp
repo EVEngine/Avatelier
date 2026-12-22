@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup posing
+ * @brief Motion channels, pose solving and skinning.
+ */
 #pragma once
 #include "avatelier/body/body_muscles.hpp"
 #include <memory>
@@ -68,6 +72,7 @@ struct MotionState
 {
     Channels pose, velocity_deg_s, torque_nm;
 };
+/// Reusable rig for one body recipe. Use a matching bind character when applying a result.
 class MotionRig
 {
     struct Data;
@@ -78,12 +83,17 @@ class MotionRig
     const std::map<std::string, MotionAxis> &axes() const;
     /// Bind frame names for the first and last vertex of a muscle or tendon.
     std::pair<std::string, std::string> attachment_frames(const std::string &name) const;
+    /// Solve one pose with optional IK targets and contact constraints.
+    /// @param request Channel values, target positions in mm and solver options.
+    /// @return Solved pose and diagnostics. Use skin() to obtain the posed character.
     MotionResult solve(const MotionRequest &request = {}) const;
     std::vector<AnatomyPart> geometry(const MotionResult &, bool display) const;
     /// Sample posed muscles and the distal biceps tendon against contact bones.
     std::vector<ContactHit> muscle_contacts(const MotionResult &, bool shoulder_faces = false) const;
     Character skin(const Character &bind, const MotionResult &) const;
     BodyMuscles muscles(const Character &bind, const MotionResult &, const Channels &activation, TissueHistory *history = nullptr) const;
+    /// Advance the supplied motion state by the requested time in seconds.
+    /// Preserve that state between frames and keep it separate for each character.
     MotionResult step(MotionState &, MotionRequest, std::span<const MuscleMotor>, double seconds) const;
 };
 } // namespace avatelier

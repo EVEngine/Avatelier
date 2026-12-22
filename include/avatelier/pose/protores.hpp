@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup posing
+ * @brief Optional ProtoRes predictor.
+ */
 #pragma once
 #include "avatelier/pose/autopose.hpp"
 #include <filesystem>

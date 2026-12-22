@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup measurements
+ * @brief Continuous skin, joint weights and binary glTF export.
+ */
 #pragma once
 #include "avatelier/body/geometry.hpp"
 #include <iosfwd>
@@ -40,6 +44,10 @@ QuadCage control_cage(const BodyRecipe &recipe);
 /// Horizontal trunk sections in millimetres, ordered chest, waist, hip.
 std::array<double, 3> measure_girths(const Character &character);
 /// Evaluate fixed topology, implicit tissue offsets and automatic bind weights.
+/// @param recipe Bind dimensions, regional offsets, face and optional joint controls.
+/// @return Owned bind mesh with skeleton and skin weights. Positions are in metres.
+/// @throws std::invalid_argument For unsupported control values.
+/// @see measure_girths for the fitted chest, waist and hip measurements in mm.
 Character build_character(const BodyRecipe &recipe);
 /// Append both scapula joints and reweight posterior torso anchors on a matched bind mesh.
 void bind_scapulae(Character &);
@@ -63,6 +71,10 @@ struct ArmRaise
     std::array<double, 2 * slide_angles.size()> slide_weights() const;
 };
 /// Write a glTF 2 binary with the joint hierarchy, inverse binds and skin attributes.
+/// @param character Bind character to export.
+/// @param output Writable binary stream owned by the caller. Check stream state after writing.
+/// @param grip Initial finger curl on each side from 0 to 1.
+/// @param raise Initial left and right arm elevation in degrees and optional slide corrections.
 void write_glb(const Character &character, std::ostream &output, Grip grip = {}, ArmRaise raise = {});
 /// Generate neutral and open positions from the same recipe. The initial
 /// jawOpen morph weight is taken from recipe.face.jaw_open.

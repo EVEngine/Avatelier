@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Posed muscle geometry and activation.
+ */
 #pragma once
 #include "avatelier/body/slide.hpp"
 #include <map>

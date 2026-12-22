@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup posing
+ * @brief Optional Vulkan pose inference.
+ */
 #pragma once
 #include "avatelier/pose/autopose.hpp"
 #include <filesystem>

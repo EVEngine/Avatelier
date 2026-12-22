@@ -28,3 +28,14 @@ python3 tools/check_docs.py --site build/docs/html
 ## 手工验收
 
 使用独立的 Windows 测试目录并备份 character.txt。按[随包说明](../../apps/studio/README.md)选择 IK、手部或发型截图测试。记录显卡、资源版本、窗口大小和姿态。对比正侧背视图，检查错层、明显穿插和配置回读。退出后清除测试环境变量。CPU 测试不覆盖 GPU 渲染、实时重力或模型生成。
+
+## C++ API 文档回归
+
+在启用 BUILD_TESTING 的 CPU 构建中执行以下命令。示例读取 data/patterns/adaptive.ava，检查腰围误差、姿势求解后的顶点数和布料回调帧数。
+
+~~~sh
+cmake --build build/core --config Release --target avatelier_api_example
+ctest --test-dir build/core -C Release -R "^api_example$" -V
+~~~
+
+生成文档后打开 build/docs/html/cpp_api.html。站点检查会读取同级的 xml 目录，核对每个公开头文件的模块归属、关键函数的参数与返回说明，以及页面是否包含上述示例。只需修改 examples/authoring.cpp 即可同步更新网页代码。

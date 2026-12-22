@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup measurements
+ * @brief Bind hierarchy and limb proportions.
+ */
 #pragma once
 #include <cstddef>
 #include <string>

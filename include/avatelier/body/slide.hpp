@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Shoulder sliding corrections.
+ */
 #pragma once
 #include "avatelier/body/character.hpp"
 namespace avatelier

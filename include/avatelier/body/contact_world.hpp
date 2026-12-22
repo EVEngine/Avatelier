@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Body contact queries and motion constraints.
+ */
 #pragma once
 #include "avatelier/body/body_pose.hpp"
 #include "avatelier/body/soft_tissue.hpp"

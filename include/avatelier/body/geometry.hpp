@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup measurements
+ * @brief Anatomical parts and display geometry.
+ */
 #pragma once
 #include "avatelier/body/anatomy.hpp"
 namespace avatelier

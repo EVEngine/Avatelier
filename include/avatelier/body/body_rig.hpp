@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Rig controls and pose constraints.
+ */
 #pragma once
 #include "avatelier/pose/autopose.hpp"
 #include "avatelier/body/body_pose.hpp"

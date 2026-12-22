@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Tissue layer evaluation and temporal state.
+ */
 #pragma once
 #include "avatelier/body/body_rig.hpp"
 #include "avatelier/body/contact_world.hpp"

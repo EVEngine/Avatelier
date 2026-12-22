@@ -34,3 +34,15 @@ Visual Studio 生成器使用 `build/core/Release/avatelier.exe`。OBJ 重定向
 - [MCP 接入](docs/guide/mcp.md) · [故障排查](docs/guide/troubleshooting.md)
 - [构建与 CI](docs/design/dev/build.md) · [Build and CI](docs/design/en/build.md) · [测试](docs/dev/testing.md) · [发布](docs/design/dev/release.md)
 - [人体运行时](docs/design/body.md) · [皮肤、筋膜与肌肉骨骼](docs/design/skin-tissue.md) · [研究索引](docs/design/studies/index.md) · [路线图](docs/roadmap.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
+
+## C++ API 参考
+
+安装 Doxygen 后，从公开头文件生成按模块组织的 API 文档、源码浏览页和 XML 索引。无需初始化引擎子模块。
+
+~~~sh
+cmake -S docs -B build/docs
+cmake --build build/docs --target docs
+python3 tools/check_docs.py --site build/docs/html
+~~~
+
+打开 `build/docs/html/cpp_api.html`，从量体与角色、组织与接触、姿势与动作、服装与布料、引擎适配五个模块进入。页面直接展示[可运行的 C++ 示例](examples/authoring.cpp)。[测试说明](docs/dev/testing.md)列出了编译和验证命令。

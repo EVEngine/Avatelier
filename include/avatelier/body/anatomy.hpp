@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup measurements
+ * @brief Character recipes, bind snapshots and arm fitting.
+ */
 #pragma once
 #include "avatelier/body/body.hpp"
 #include "avatelier/body/mannequin.hpp"
@@ -154,6 +158,9 @@ struct BodySnapshot
     ArmSnapshot left, right;
 };
 /// Build from neutral coordinates every time. Throws invalid_argument on invalid inputs.
+/// @param recipe Dimensions and per-side controls. Left is the character's positive X side.
+/// @return Owned measurement mesh, bind skeleton and both arm snapshots.
+/// @see build_character for a continuous skinned surface.
 BodySnapshot evaluate_body(const BodyRecipe &recipe);
 enum class Side
 {
@@ -162,5 +169,11 @@ enum class Side
 };
 /// Fit only muscle_mm on the selected side. The returned weight maps to [0,20] mm.
 /// Other controls stay locked. No recipe mutation, even on success.
+/// @param recipe Baseline measurements and locked controls.
+/// @param side Arm to measure.
+/// @param target_mm Requested upper-arm circumference in mm.
+/// @param tolerance_mm Absolute error allowance in mm.
+/// @return Result of fit_channel. On success set the selected arm's muscle_mm to 20 times
+/// the returned weight and evaluate the updated recipe again.
 Fit fit_upper_arm(const BodyRecipe &recipe, Side side, double target_mm, double tolerance_mm = 0.1);
 } // namespace avatelier

@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Stateful gravity-driven tissue deformation.
+ */
 #pragma once
 #include "avatelier/pose/motion.hpp"
 

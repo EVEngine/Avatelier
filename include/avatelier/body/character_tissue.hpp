@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Character deformation driven by tissue fields.
+ */
 #pragma once
 #include "avatelier/body/character.hpp"
 #include "avatelier/body/soft_tissue.hpp"

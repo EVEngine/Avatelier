@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Local soft-tissue response around contact nodes.
+ */
 #pragma once
 #include "avatelier/body/contact_world.hpp"
 namespace avatelier

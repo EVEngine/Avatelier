@@ -1,10 +1,16 @@
+/** @file
+ * @ingroup physiology
+ * @brief Frame scheduling, contact resolution and surface publication.
+ */
 #pragma once
 #include "avatelier/body/contact_tissue.hpp"
 namespace avatelier
 {
+/// Stateful per-character solver. Keep the same instance across consecutive frames.
 struct BodyPhysics : ContactTissue
 {
     // Timeline cuts invalidate temporal state, not topology or GPU resources.
+    /// Clear temporal state after a timeline discontinuity while retaining the topology.
     void cut()
     {
         history = false;
@@ -18,6 +24,10 @@ struct BodyPhysics : ContactTissue
     }
     // A frame is a transaction: advance tissue drivers once, resolve all IK
     // trials against that field, integrate contact, then publish one surface.
+    /// Advance tissue once, resolve contact and IK, and publish the accepted surface.
+    /// The time step dt is in seconds and is clamped to [0.001, 0.05] after validation.
+    /// @return True if a surface was published. False if advanceFrame did not accept a frame.
+    /// @throws std::invalid_argument For negative or non-finite dt or mode outside 0 through 3.
     template <class Rig, class Skin, class Layers, class Mark>
     bool step(BodyPose &pose, Rig &ik, Skin skin, bool hands, float dt, int mode, Layers prepareLayers, bool debug,
               Mark mark)

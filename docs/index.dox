@@ -35,6 +35,7 @@ Generate characters and simulate garments on the CPU. Use Windows Studio for edi
 - @ref roadmap
 
 @section api C++ API
+- @ref cpp_api
 - @ref avatelier::anatomy_geometry
 - @ref avatelier::Skeleton
 - @ref avatelier::to_engine_skeleton

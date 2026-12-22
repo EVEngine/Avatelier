@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup adapters
+ * @brief Measurement fitting on an EVEngine mesh.
+ */
 #pragma once
 #include "avatelier/body/body.hpp"
 #include <string>

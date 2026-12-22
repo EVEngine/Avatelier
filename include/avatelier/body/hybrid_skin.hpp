@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Hybrid shoulder skin deformation.
+ */
 #pragma once
 #include "avatelier/body/shoulder.hpp"
 

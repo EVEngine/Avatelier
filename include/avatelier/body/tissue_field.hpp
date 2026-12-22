@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Spatial tissue fields and deformation diagnostics.
+ */
 #pragma once
 #include "avatelier/body/geometry.hpp"
 #include "avatelier/body/shoulder.hpp"
