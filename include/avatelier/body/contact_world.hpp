@@ -1,3 +1,7 @@
+/** @file
+ * @ingroup physiology
+ * @brief Body contact queries and motion constraints.
+ */
 #pragma once
 #include "avatelier/body/body_pose.hpp"
 #include "avatelier/body/soft_tissue.hpp"
@@ -11,11 +15,15 @@
 // Positions are in metres here. Only the local XPBD solve uses centimetres.
 namespace avatelier
 {
+/// Broad-phase and swept limb contact state in metres, shared by pose correction and local tissue
+/// response.
 struct ContactWorld : BodySurface
 {
     using P = glm::vec3;
     using V = std::array<float, 3>;
     using Face = avatelier::SoftTissue::Face;
+    /// Stable contact sample linking a source vertex and neighbourhood to its motion, skin offset and
+    /// contact history.
     struct Node
     {
         int vertex, region;
@@ -28,10 +36,18 @@ struct ContactWorld : BodySurface
     std::vector<Node> nodes;
     std::vector<V> layers, sampledLayers, priorLayers;
     static constexpr float radiusSquared = .035f * .035f;
+    /// Return a compact radial interpolation weight for displacement r in metres. The weight vanishes
+    /// at and beyond 35 mm.
+    /// @param r Relative bind position in metres.
+    /// @return A weight in [0,1] with its maximum at the centre.
     static float kernel(P r)
     {
         return std::max(0.f, 1 - sq(r) / radiusSquared);
     }
+    /// Invoke visit(node, weight) on node i and nearby bind samples. The centre has unit weight and
+    /// neighbouring kernel weights are squared.
+    /// @param i Centre node index.
+    /// @param visit Callback receiving a node and its unnormalized weight.
     template <class Visit> void stencil(int i, Visit visit)
     {
         visit(nodes[i], 1.f);
@@ -42,7 +58,9 @@ struct ContactWorld : BodySurface
                 visit(nodes[j], w * w);
         }
     }
-    // Replace the whole tissue field once per frame, never during an IK retry.
+    /// Replace the tissue field before a frame. Pass one displacement per node or an empty span to
+    /// clear it. Reuse the field across IK retries.
+    /// @param field Node offsets in metres or an empty range.
     void setLayers(std::span<const V> field)
     {
         if (!field.empty() && field.size() != nodes.size())
@@ -71,11 +89,19 @@ struct ContactWorld : BodySurface
     float fraction = 1;
     std::array<float, 5> advance{};
     std::array<glm::mat4, 5> carry{};
+    /// Collapse paired motion groups to their common limb chain for contact filtering.
+    /// @param g Motion group ID.
+    /// @return Parent chain used for motion propagation.
     static int chain(int g)
     {
         return g > 4 ? g - 2 : (g + 1) / 2;
     }
     float unchanged = 0;
+    /// Track pose changes and elapsed stationary time in seconds. Return whether the contact solver
+    /// should keep updating during settling.
+    /// @param pose Candidate palette.
+    /// @param dt Elapsed seconds added to the settling clock.
+    /// @return True while the pose is changing or still settling.
     bool refresh(const BodyPose &pose, float dt)
     {
         for (int i = 0; i < 47; i++)
@@ -93,30 +119,56 @@ struct ContactWorld : BodySurface
     int count = 0;
     float peak = 0;
     int armBody = 0, armFold = 0, legPair = 0, handBody = 0;
+    /// Convert a stored three-component array to a GLM vector without rescaling.
+    /// @param a Packed XYZ components.
+    /// @return Equivalent GLM vector.
     static P vec(V a)
     {
         return {a[0], a[1], a[2]};
     }
+    /// Pack a GLM vector in XYZ order without changing its units.
+    /// @param a GLM vector to store.
+    /// @return Three components in XYZ order.
     static V array(P a)
     {
         return {a.x, a.y, a.z};
     }
+    /// Return squared Euclidean length for comparisons against squared contact radii.
+    /// @param p Vector whose squared length is requested.
+    /// @return Squared norm in the input units squared.
     static float sq(P p)
     {
         return glm::dot(p, p);
     }
+    /// Normalize a direction using a denominator floor to keep a zero-length vector finite.
+    /// @param p Direction to normalize.
+    /// @return Unit direction for nondegenerate input, zero for zero input.
     static P unit(P p)
     {
         return p / std::sqrt(std::max(1e-16f, sq(p)));
     }
+    /// Cap a displacement at maxLen while preserving shorter vectors and the direction of nonzero
+    /// input.
+    /// @param p Vector to bound.
+    /// @param maxLen Nonnegative length cap in the same units.
+    /// @return Vector with length bounded by maxLen.
     static P limit(P p, float maxLen)
     {
         return p * std::min(1.f, maxLen / std::sqrt(std::max(1e-16f, sq(p))));
     }
+    /// Flatten a spatial grid coordinate for hashing. Hash collisions still require geometric checks.
+    /// @param c Integer spatial grid cell.
+    /// @return Integer key used by the broad-phase grid.
     static int key(glm::ivec3 c)
     {
         return c.x + 512 * c.y + 262144 * c.z;
     }
+    /// Build contact nodes and neighbourhoods from matching geometry, model, shell mapping and bind
+    /// pose. Rebind when topology changes.
+    /// @param g Body geometry providing the contact samples.
+    /// @param model Model containing indexed body faces.
+    /// @param shellSource Source mapping for shell vertices.
+    /// @param pose Matching bind weights and palette.
     template <class Geometry, class Model>
     void bind(const Geometry &g, const Model &model, const std::vector<unsigned> &shellSource, const BodyPose &pose)
     {
@@ -176,11 +228,20 @@ struct ContactWorld : BodySurface
             list.erase(std::unique(list.begin(), list.end()), list.end());
         }
     }
+    /// Blend joint transforms for vertex i using the requested pose by default, or the accepted palette
+    /// when display is true.
+    /// @param pose Active skinning input.
+    /// @param i Source vertex index.
+    /// @param display Use the accepted palette when true.
+    /// @return Vertex transform for the selected palette.
     glm::mat4 transform(const BodyPose &pose, int i, bool display = false) const
     {
         return pose.skinMatrix(i, display ? accepted.data() : pose.palette);
     }
-    // Gross motion follows the chain. Local compliance is solved separately.
+    /// Map a finger or wrist joint to its local compliance slot. Return -1 for joints driven only by
+    /// gross motion.
+    /// @param j Joint index in the packed palette.
+    /// @return Compliance slot or -1 for a rigidly carried joint.
     static int segment(int j)
     {
         return j >= 17 ? j - 17 : j == 7 ? 30 : j == 10 ? 31 : -1;
@@ -188,11 +249,17 @@ struct ContactWorld : BodySurface
     std::array<P, 32> local{};
     int palms = 0, phalanges = 0;
     float displaced = 0, returned = 0, bulge = 0;
+    /// Combine the group shift and any local compliance offset for joint j in metres.
+    /// @param j Joint index used to select both group and segment.
+    /// @return Net translation in metres.
     P displacement(int j) const
     {
         int seg = segment(j);
         return shift[group(j)] + (seg < 0 ? P(0) : local[seg]);
     }
+    /// Assign a palette joint to the torso or limb motion group that limits its swept travel.
+    /// @param joint Joint index in the packed palette.
+    /// @return Index into the motion group arrays.
     static int group(int joint)
     {
         if (joint < 5)
@@ -206,6 +273,8 @@ struct ContactWorld : BodySurface
     std::array<P, 7> shift{};
     float maxShift = 0, rawDepth = 0, residual = 0;
     int swept = 0;
+    /// Candidate contact for a node. A negative partner index means no hit. The crossed flag records
+    /// swept crossings.
     struct Hit
     {
         int other = -1;
@@ -213,8 +282,13 @@ struct ContactWorld : BodySurface
         float score = .015f * .015f;
         bool crossed = false;
     };
-    // Rasterize a segment at half-cell spacing. Test candidate pairs in
-    // continuous relative time, so contacts need not exist at either endpoint.
+    /// Find candidate pairs over relative trajectories, including crossings missed at both endpoints.
+    /// Use retest after correcting the pose.
+    /// @param pose Candidate pose.
+    /// @param retest Recheck already adjusted motion when true.
+    /// @return Per-node candidates including swept crossings.
+    /// @details Samples the swept segment at half-cell intervals and tests candidate pairs
+    /// in continuous relative time, including cases with no contact at either endpoint.
     std::vector<Hit> collect(const BodyPose &pose, bool retest)
     {
         constexpr float cell = .036f;
@@ -299,8 +373,12 @@ struct ContactWorld : BodySurface
     }
     std::vector<Hit> contacts;
     float meshResidual = 0;
-    // Only the remaining inward excursion of abdominal tissue can absorb
-    // more hand travel. Read the last committed XPBD state even on IK retries.
+    /// Estimate remaining abdominal compression allowance in metres from the last committed state and
+    /// softness, capped before scaling at 7 mm.
+    /// @param a First contact sample.
+    /// @param b Opposing contact sample.
+    /// @param softness Fraction of remaining compression available.
+    /// @return Allowed further indentation in metres.
     static float reserve(const Node &a, const Node &b, float softness)
     {
         const Node &skin = a.abdomen ? a : b;
@@ -310,6 +388,11 @@ struct ContactWorld : BodySurface
         float compression = std::max(0.f, -glm::dot(skin.warm, skin.normal));
         return softness * std::clamp(.016f - compression, 0.f, .007f);
     }
+    /// Sweep toward the requested pose and limit motion at excessive compression. Return contacts for
+    /// the corrected display pose without changing IK goals.
+    /// @param pose Requested palette.
+    /// @param softness Contact compliance scale.
+    /// @return Contacts after sweep limiting and separation.
     std::vector<Hit> detect(const BodyPose &pose, float softness)
     {
         // Follow the moving parent even when a distal chain is blocked.
@@ -355,6 +438,12 @@ struct ContactWorld : BodySurface
             hits = collect(pose, true);
         return separate(pose, softness, std::move(hits));
     }
+    /// Apply limb-scale separation beyond the tissue allowance and return the updated per-node contacts
+    /// for local resolution.
+    /// @param pose Pose used to evaluate the corrections.
+    /// @param softness Contact compliance scale.
+    /// @param hits Candidate hits to refine.
+    /// @return Updated contact candidates at the corrected pose.
     std::vector<Hit> separate(const BodyPose &pose, float softness, std::vector<Hit> hits)
     {
         shift.fill(P(0));
@@ -430,8 +519,12 @@ struct ContactWorld : BodySurface
                 a.p += displacement(pose.ids[a.vertex][k]) * pose.weights[a.vertex][k];
         return hits;
     }
-    // Fit free fingers to the abdominal tangent planes after the wrist IK pass.
-    // Only the display palette changes. Re-test the bent fingers before XPBD.
+    /// Fit unlocked fingers to abdominal tangent planes after wrist IK. Update the display palette and
+    /// retest hits before tissue integration.
+    /// @param pose Hand skinning data.
+    /// @param rig Rig with explicit finger locks.
+    /// @param softness Contact compliance scale.
+    /// @param hits Contacts updated after conformance.
     template <class Rig> void conform(const BodyPose &pose, const Rig &rig, float softness, std::vector<Hit> &hits)
     {
         if (!palms)

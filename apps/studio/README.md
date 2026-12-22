@@ -42,15 +42,15 @@ Studio 默认使用 EVEngine 独立发丝材质。预设和新生成的 GLB 共�
 
 点击「HairDeck 生成」会在后台随机采样 50 步。停留在当前发型时自动试戴新结果，切换到其他发型后可点击「最近生成」取回。生成文件保存在工作台的 `generated-hair` 目录，备份角色配方时请一同保留。发片随头部运动，没有物理碰撞，个别随机结果可能穿插或缺片。
 
-辅助程序在 Linux 和 macOS 上不带 `.exe`，单配置生成器可省略 `Release/`。开发目录使用同级 `hairdeck/src/hair/Release/avatelier_hairdeck.exe`，模型在仓库 `data/hair/hairdeck`。独立部署时将推理程序放到工作台下的 `hairdeck/avatelier_hairdeck.exe`，将导出的完整模型目录放到 `hairdeck/models`。未安装时仍能使用四款内置发型。
+辅助程序在 Linux 和 macOS 上不带 `.exe`，单配置生成器可省略 `Release/`。开发目录使用同级 `hairdeck/src/hair/Release/avatelier_hairdeck.exe`，模型在仓库 `data/hair/hairdeck`。独立部署时将推理程序放到工作台下的 `hairdeck/avatelier_hairdeck.exe`，将导出的完整模型目录放到 `hairdeck/models`。未安装推理程序时仍能使用随包提供的预设。源码仓库不含这四个 GLB，需要单独准备。
 
 同时设置 `AVATELIER_TEST=1` 和 `AVATELIER_HAIR_TEST=1` 可依次试戴四款预设并测试生成和配方回读，输出 review301–305 截图。此测试需要本地模型。
 
 ## 开发
 
-使用 CMake 3.24+、C++20 编译器、Vulkan SDK（含 glslc 和 shaderc_combined）、Python 和 NumPy。先运行 `git submodule update --init --recursive`，再配置 `cmake -S . -B build -DAVATELIER_STUDIO=ON -DCMAKE_BUILD_TYPE=Release`。仅编译宿主可用 `cmake --build build --config Release --target avatelier_studio_host`，输出到 `build/studio-engine/bin/Release/`。
+使用 CMake 3.24+、C++20 编译器、Vulkan SDK（含 glslc 和 shaderc_combined，macOS 还需 shaderc_shared）、Python 和 NumPy。先运行 `git submodule update --init --recursive`，再配置 `cmake -S . -B build -DAVATELIER_STUDIO=ON -DCMAKE_BUILD_TYPE=Release`。仅编译宿主可用 `cmake --build build --config Release --target avatelier_studio_host`，输出到 `build/studio-engine/bin/Release/`。
 
-完整工作台还需要按仓库 docs/design/nedo.md 准备服装权重。把通道顺序一致的 male-layers.glb 和 female-layers.glb，以及同拓扑的 male-neutral.glb 和 female-neutral.glb，放在同一输入目录。打包时从中性模型恢复指节、手形及蒙皮权重。执行 `cmake --build build --config Release --target studio`。分层 GLB 默认从 `data/body` 读取，可用 `-DAVATELIER_STUDIO_INPUT` 指定其他目录。完成后从 `build/studio/` 启动程序。人体模块编译在这个程序里。引擎自带的 eve 没有这个模块。
+完整工作台还需要按仓库 docs/design/nedo.md 准备服装权重 data/garment/nedo.bin 或可转换的 nedo.pt。把通道顺序一致的 male-layers.glb 和 female-layers.glb，以及同拓扑的 male-neutral.glb 和 female-neutral.glb，放在同一输入目录。打包时从中性模型恢复指节、手形及蒙皮权重。执行 `cmake --build build --config Release --target studio`。分层 GLB 默认从 `data/body` 读取，可用 `-DAVATELIER_STUDIO_INPUT` 指定其他目录。完成后从 `build/studio/` 启动程序。人体模块编译在这个程序里。引擎自带的 eve 没有这个模块。
 
 设置环境变量 AVATELIER_TEST=1 后启动会自动截取六个视图并测试保存和读取，测试文件为 test-character.txt。同时设置 AVATELIER_POSE_TEST=1 可在工作台测试姿势切换、呼吸和配置回读。正常启动前请清除这两个变量。
 
@@ -110,7 +110,7 @@ beforeIK 和 afterIK 记录二次求解前后固定肢体关节所需的最大�
 
 ### 实时软组织重力
 
-在女性角色的皮肤视图，点击左侧「显示接触」旁的「重力」切换胸部和臀部的弹性模拟。工作台持续使用当前姿势更新四个弹性块。MCP 工具 avatelier_simulate_gravity 可查询和调整同一视口的重力。
+在女性角色的皮肤视图，点击左侧「显示接触」旁的「重力」切换胸部和臀部的弹性模拟。工作台持续使用当前姿势更新四个弹性块。MCP 工具 avatelier_simulate_gravity 用于控制同一视口。请将 AVATELIER_STUDIO 设为包含 studio.exe 的工作台目录。
 
 ### 动作编辑
 

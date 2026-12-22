@@ -2,12 +2,12 @@
 
 工作台的一帧由 `BodyPhysics::step` 串起来：蒙皮、IK、重力软组织、肌肉筋膜、接触扫掠和局部 XPBD 各跑一次，然后发布一个表面。衣服和肩部研究求解读这个表面，内部约束仍各自计算。
 
-分项实验记录在 [studies](studies/)。皮肤如何跟随骨骼、肌肉和筋膜，见 [皮肤、筋膜与肌肉骨骼](skin-tissue.md)。
+分项实验记录在 [研究索引](studies/index.md)。皮肤如何跟随骨骼、肌肉和筋膜，见 [皮肤、筋膜与肌肉骨骼](skin-tissue.md)。
 
-# 人体物理运行时
+## 人体物理运行时
 
 工作台的全身表面由 `avatelier::BodyPhysics::step` 发布。入口是
-[body_physics.hpp](../../include/avatelier/body/body_physics.hpp)。引入 CMake 目标
+[body_physics.hpp](https://github.com/EVEngine/Avatelier/blob/main/include/avatelier/body/body_physics.hpp)。引入 CMake 目标
 `avatelier_body_physics` 即可使用。它依赖 C++20、GLM 头文件和
 `avatelier_body`，不需要窗口或显卡。独立工程可以设置
 `AVATELIER_GLM_INCLUDE` 指向包含 `glm/glm.hpp` 的目录。
@@ -75,5 +75,5 @@ studio.exe autopose anatomy 保留同步连续历史和重力参与的详细路�
 Studio AutoPose 保留关闭原生自动骨骼碰撞的配置。运行时实施表面扫掠和受限 IK 反馈。
 接触点对误差只覆盖已匹配样本。全网格检测需要另行检查三角形。
 
-核心回归入口为 [body_physics.cpp](../../tests/body_physics.cpp)。
+核心回归入口为 [body_physics.cpp](https://github.com/EVEngine/Avatelier/blob/main/tests/body_physics.cpp)。
 工作台回归入口见 `apps/studio/README.md`。

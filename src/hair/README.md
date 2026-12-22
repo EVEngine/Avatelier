@@ -1,14 +1,8 @@
 # HairDeck · 本地生成发片
 
-## 默认发型 · Ready-to-use GLBs
+## 可选发型 · Optional GLBs
 
-[圆弧短发](../../data/hair/round-bob.glb) · [外翘碎发](../../data/hair/feather-cut.glb) · [长直发](../../data/hair/long-straight.glb) · [层次波浪卷](../../data/hair/soft-waves.glb)
-
-![四款发型的正面和侧面预览](../../data/hair/preview.jpg)
-
-这些独立发片模型可直接导入，无需下载推理权重。位置和尺寸需按角色头型调整。
-[预设清单](../../data/hair/presets.json)记录了文件名、采样种子和网格规模。
-The preview shows the actual meshes with illustrative lighting. No head mesh or rig is included.
+本地资源包可提供 `data/hair/` 下的圆弧短发 `round-bob.glb`、外翘碎发 `feather-cut.glb`、长直发 `long-straight.glb` 和层次波浪卷 `soft-waves.glb`。预览 `preview.jpg` 和清单 `presets.json` 同样属于外部文件。仓库不包含这些文件。导入前检查头部尺寸与位置，参见[资源说明](../../docs/guide/assets.md)。
 
 ## 本地推理 · Local inference
 

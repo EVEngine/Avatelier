@@ -433,7 +433,8 @@ Var gravity(const std::filesystem::path &root, const Var &arguments)
     if (const auto override_folder = environment("AVATELIER_STUDIO"))
         folder = *override_folder;
     std::error_code error;
-    if (!fs::is_regular_file(avatelier::desktop::worker(folder, "studio"), error))
+    if (!fs::is_regular_file(avatelier::desktop::worker(folder, "studio"), error) &&
+        !fs::is_regular_file(avatelier::desktop::worker(folder, "eve"), error))
         throw std::runtime_error("Build and open Avatelier Studio first");
     const std::string key = hex_key();
     const auto request = folder / "gravity.request";
