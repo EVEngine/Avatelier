@@ -2,20 +2,37 @@
 @mainpage Avatelier
 游戏角色与服装设计工具 · Character and garment authoring
 
-当前原型可以生成固定拓扑人台、测量围度并求解单个形变权重。
-The current prototype generates a fitting mannequin and solves one measurement at a time.
+使用 CPU 命令行生成人体、检查版型和模拟服装。Windows Studio 提供交互编辑。MCP 可控制实时重力和生成动作。
+Generate characters and simulate garments on the CPU. Use Windows Studio for editing and MCP for live gravity or motion generation.
 
 @section chinese 中文
 - @ref user_zh
+- @ref layers_zh
 - @ref garment_guide
 - @ref anatomy_zh
 - @ref dev_zh
 
 @section english English
 - @ref user_en
-- @ref garment_guide
+- @ref layers_en
+- @ref character_notes
 - @ref anatomy_en
 - @ref dev_en
+
+@section operations 使用专题 · Guides (primarily Chinese)
+- @ref workflow
+- @ref cli_reference
+- @ref formats
+- @ref assets
+- @ref studio_guide
+- @ref mcp_guide
+- @ref troubleshooting
+
+@section development 开发与研究 · Development
+- @ref architecture
+- @ref testing
+- @ref research_index
+- @ref roadmap
 
 @section api C++ API
 - @ref avatelier::anatomy_geometry

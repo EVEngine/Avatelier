@@ -1,6 +1,6 @@
 PROJECT_NAME = Avatelier
 PROJECT_BRIEF = "Parametric characters and garment design for game developers"
-INPUT = "@root@/include/avatelier" "@root@/docs"
+INPUT = "@root@/include/avatelier" "@root@/docs" "@root@/src/hair/README.md" "@root@/apps/studio/README.md"
 STRIP_FROM_PATH = "@root@"
 RECURSIVE = YES
 FILE_PATTERNS = *.hpp *.md *.dox

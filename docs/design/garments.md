@@ -46,7 +46,7 @@ Agent 可以把文件名换为 `-`，从标准输入提供源码。默认检查�
 
 ## 连袖上衣和开衩
 
-[完整示例](../data/patterns/side_slit.ava) 先缝左右肩，再从开衩顶部沿侧缝绕过腋下，一直缝到袖口。
+[完整示例](https://github.com/EVEngine/Avatelier/blob/main/data/patterns/side_slit.ava) 先缝左右肩，再从开衩顶部沿侧缝绕过腋下，一直缝到袖口。
 
 ```text
 path leftF front 140 0 140 400 0 400

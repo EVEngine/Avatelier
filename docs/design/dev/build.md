@@ -48,3 +48,19 @@ Debug 消毒器任务覆盖六项测试，发布构建对 Debug 和 Release 分�
 
 修改发布脚本的 PR 会触发只读三平台演练，也可手动运行 Release 并保持 publish 关闭。
 空标签使用 0.0.0。旧提交若缺少版本接口或必测项目，不能通过当前发布验证。
+
+## 选择构建目标
+
+每组配置使用独立构建目录。下表列出开启选项后的目标，除引擎集成外均默认关闭。附加模块的输入见[资源清单](../../guide/assets.md)。
+
+| CMake 选项 | 目标 | 额外依赖与限制 |
+| --- | --- | --- |
+| AVATELIER_WITH_EVENGINE=OFF | avatelier | Windows、Linux、macOS，核心构建无需引擎或 Vulkan |
+| AVATELIER_WITH_EVENGINE=ON | check_modules、avatelier_engine、avatelier_evmesh | 默认开启，依赖递归子模块和 Vulkan SDK |
+| AVATELIER_STUDIO=ON | studio | Windows、引擎、NumPy、配套 GLB 和 NeDO。强制开启 AVATELIER_PROTORES 和 AVATELIER_SMPL_VULKAN，见[工作台](../../guide/studio.md) |
+| AVATELIER_PROTORES=ON | avatelier_autopose | 引擎张量源码与 zeroerr，见[自动摆姿](../autopose.md) |
+| AVATELIER_HAIRDECK=ON | avatelier_hairdeck | 需要引擎源码。AVATELIER_HAIRDECK_VULKAN 开启 GPU，见[发片](../../../src/hair/README.md) |
+| AVATELIER_NEDO=ON | avatelier_nedo | 引擎张量源码和[权重](../nedo.md)。AVATELIER_NEDO_VULKAN 依赖 shaderc_combined |
+| AVATELIER_LIVE=ON | avatelier_live | 强制开启 NeDO 和 Vulkan 后端 |
+
+Kimodo 由[单独配置的引擎工程](../motion.md)编译。首次修改选项后重新运行配置并检查缓存。文档源码验证与可执行示例见[测试说明](../../dev/testing.md)。

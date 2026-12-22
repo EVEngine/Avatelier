@@ -21,12 +21,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check local links, bilingual pages and CLI options
+        run: python3 tools/check_docs.py
       - name: Install Doxygen
         run: |
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends doxygen
       - run: cmake -S docs -B build/docs
       - run: cmake --build build/docs --target docs
+      - name: Verify generated site links
+        run: python3 tools/check_docs.py --site build/docs/html
       - name: Upload site
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
