@@ -6,7 +6,13 @@ function(avatelier_studio_host)
     set(atelier "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/..")
     find_package(Vulkan REQUIRED COMPONENTS shaderc_combined glslc)
     set(studio_shaderc Vulkan::shaderc_combined)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(APPLE)
+        # EVEngine already links SPIRV-Tools for asset validation. Keep shaderc's
+        # private copy of the same symbols out of the executable.
+        find_library(AVATELIER_SHADERC_DYLIB NAMES shaderc_shared
+            HINTS "$ENV{VULKAN_SDK}/lib" REQUIRED)
+        set(studio_shaderc "${AVATELIER_SHADERC_DYLIB}")
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # Some distributions split glslang and SPIRV-Tools out of the archive.
         include(CheckCXXSourceCompiles)
         include(CMakePushCheckState)
