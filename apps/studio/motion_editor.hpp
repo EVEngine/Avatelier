@@ -93,7 +93,7 @@ public:
         params->set("name","avatelier_kimodo_generate").set("arguments",args);
         auto data=rpc("tools/call",params)->getObject("structuredContent");
         if(!data) throw std::runtime_error("No motion");
-        return read(fs::u8path(data->getValue<std::string>("csv")));
+        return read(avatelier::desktop::pathFromUtf8(data->getValue<std::string>("csv")));
     }
 };
 

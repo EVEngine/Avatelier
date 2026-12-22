@@ -4,6 +4,20 @@ if(WIN32)
 endif()
 function(avatelier_studio_host)
     set(atelier "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/..")
+    # Clang diagnoses these pinned dependency headers in each translation unit.
+    # Keep include order (especially Vulkan-Hpp) and all Studio warnings intact.
+    if(CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$" AND NOT MSVC
+       AND NOT EVENGINE_ENABLE_STRICT_WARNINGS)
+        foreach(header IN ITEMS
+                graphics/Graphics.h graphics/vulkan/Graphics.h
+                action/ActionTimeline.h action/ActionCameraBlock.h
+                action/ActionAttackVfxBlock.h action/ActionParameterCurve.h
+                vkbuilder.hpp vulkan/vk_mem_alloc.h vma/vk_mem_alloc.h
+                Poco/Dynamic/VarHolder.h)
+            target_compile_options(eve_engine_includes INTERFACE
+                "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:--system-header-prefix=${header}>")
+        endforeach()
+    endif()
     find_package(Vulkan REQUIRED COMPONENTS shaderc_combined glslc)
     set(studio_shaderc Vulkan::shaderc_combined)
     if(APPLE)

@@ -254,7 +254,7 @@ public:
           if(value.empty()||value.size()>4096)return -1;
           if(op==13){e.prompt=value;e.selectText=false;return 1;}
           if(value.size()>2&&value.front()=='"'&&value.back()=='"')value=value.substr(1,value.size()-2);
-          auto path=fs::u8path(value);
+          auto path=avatelier::desktop::pathFromUtf8(value);
           if(path.extension()!=".csv"||!fs::is_regular_file(path))return -1;
           e.replace(studio_motion::read(path));return int(e.base.size());
         }

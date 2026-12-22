@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
@@ -15,6 +16,11 @@
 
 namespace avatelier::desktop {
 namespace fs = std::filesystem;
+
+// SDL and Kimodo return UTF-8 bytes even on Windows.
+inline fs::path pathFromUtf8(std::string_view text) {
+    return fs::path(std::u8string(text.begin(), text.end()));
+}
 
 inline fs::path executableDirectory() {
 #ifdef _WIN32
