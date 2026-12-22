@@ -20,6 +20,7 @@
 | 使用 | [生成人台](docs/guide/zh/start.md) | [Generate a mannequin](docs/guide/en/start.md) |
 | 命令细节 | [现有命令](docs/guide/cli.md) | [Current commands](docs/guide/cli.md) |
 | 人体求解 | [一帧怎么算](docs/design/body.md) | [Frame order](docs/design/body.md) |
+| 皮肤与肌肉 | [皮肤、筋膜与肌肉骨骼](docs/design/skin-tissue.md) | [Skin, fascia and muscles](docs/design/skin-tissue.md) |
 | 构建 | [引擎与 CI](docs/design/dev/build.md) | [Engine and CI](docs/design/en/build.md) |
 
 ## 构建
