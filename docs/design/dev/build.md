@@ -36,6 +36,8 @@ CI 使用 GLM 1.0.1。独立构建时设置 `-DAVATELIER_WITH_EVENGINE=OFF -DAVA
 和 `-DAVATELIER_GLM_INCLUDE=/path/to/glm-root`（该目录下有 glm/glm.hpp）。
 Linux 的 `AVATELIER_ENGINE_TEST=ON` 还需要检出 EVEngine 子模块。
 Debug 消毒器任务覆盖六项测试，发布构建对 Debug 和 Release 分别执行完整独立测试集。
+发布演练的 Debug 启用优化并保留符号和断言，Windows 关闭标准库迭代器调试，
+避免长时间仿真超时。单项测试限时 3600 秒。
 
 发布前等待 main 的 push 检查完成，用 `python3 .github/scripts/gates.py <完整提交SHA>`
 检查候选提交。对该提交创建 v主版本.次版本.补丁号 标签并发布为预发布。

@@ -89,10 +89,16 @@ jobs:
         run: |
           set -euo pipefail
           tag=${TAG:-v0.0.0}
+          # Keep debug symbols and assertions for the full simulation suite.
+          # Unoptimized tissue_field exceeds CTest's default 1500 s on Linux.
+          debug_flags="-g -O2"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            debug_flags="-Zi -O2 -Ob2 -D_DEBUG -D_ITERATOR_DEBUG_LEVEL=0"
+          fi
           for config in Debug Release; do
-            cmake -S source -DAVATELIER_VERSION="${tag#v}" -B "build/$config" -DAVATELIER_WITH_EVENGINE=OFF -DAVATELIER_CI=ON -DAVATELIER_GLM_INCLUDE:PATH="${{ github.workspace }}/ci-glm" -DCMAKE_BUILD_TYPE="$config" '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
+            cmake -S source -DAVATELIER_VERSION="${tag#v}" -B "build/$config" -DAVATELIER_WITH_EVENGINE=OFF -DAVATELIER_CI=ON -DAVATELIER_GLM_INCLUDE:PATH="${{ github.workspace }}/ci-glm" "-DCMAKE_CXX_FLAGS_DEBUG=$debug_flags" -DCMAKE_BUILD_TYPE="$config" '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
             cmake --build "build/$config" --config "$config" --parallel 3
-            ctest --test-dir "build/$config" -C "$config" --output-on-failure --no-tests=error
+            ctest --parallel 2 --timeout 3600 --test-dir "build/$config" -C "$config" --output-on-failure --no-tests=error
           done
       - name: Package and smoke-test extracted binaries
         run: python3 .github/scripts/package.py "${TAG:-v0.0.0}" "${{ matrix.target }}"
