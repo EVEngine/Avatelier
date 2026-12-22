@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
-project(Avatelier LANGUAGES C CXX)
+set(AVATELIER_VERSION "0.0.0" CACHE STRING "Standalone CLI version")
+if(NOT AVATELIER_VERSION MATCHES "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")
+    message(FATAL_ERROR "Invalid CLI version")
+endif()
+project(Avatelier VERSION "${AVATELIER_VERSION}" LANGUAGES C CXX)
 
 include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/src/body
@@ -83,6 +87,7 @@ add_executable(avatelier
     apps/avatelier/body.cpp
     apps/avatelier/garment.cpp
     apps/avatelier/mcp.cpp)
+target_compile_definitions(avatelier PRIVATE AVATELIER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(avatelier PRIVATE avatelier_pattern)
 include(cmake/Poco.cmake)
 avatelier_link_poco(avatelier)
@@ -187,7 +192,7 @@ target_sources(avatelier_body PRIVATE src/body/soft_tissue.cpp)
 # The interactive runtime uses only GLM headers, without the engine or a GPU.
 find_path(AVATELIER_GLM_INCLUDE glm/glm.hpp
     HINTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/EVEngine/third-party/glm")
-if(AVATELIER_GLM_INCLUDE)
+if(AVATELIER_GLM_INCLUDE AND EXISTS "${AVATELIER_GLM_INCLUDE}/glm/glm.hpp")
     add_library(avatelier_body_physics INTERFACE)
     target_link_libraries(avatelier_body_physics INTERFACE avatelier_body)
     target_include_directories(avatelier_body_physics SYSTEM INTERFACE "${AVATELIER_GLM_INCLUDE}")
@@ -290,4 +295,34 @@ add_executable(avatelier_gravity tests/drivers/gravity.cpp)
 target_link_libraries(avatelier_gravity PRIVATE avatelier_body)
 if(BUILD_TESTING)
     add_test(NAME gravity_tissue COMMAND avatelier_gravity)
+endif()
+
+option(AVATELIER_CI "Require the standalone CI test suite" OFF)
+if(AVATELIER_CI)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME cli_mcp COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cli_mcp.py"
+        "$<TARGET_FILE:avatelier>" "${CMAKE_SOURCE_DIR}/data/patterns/vest.ava")
+    foreach(required IN ITEMS body fit_example mannequin anatomy skeleton skeleton_json
+            geometry leg_fit anatomy_obj character gait garment garment_band garment_vest
+            scapular_slide body_physics tissue hybrid_skin character_tissue shoulder_constraints
+            tissue_field muscle_compression shoulder_skin body_muscles elbow_muscles motion
+            motion_audit autopose gravity_tissue cli_mcp)
+        if(NOT BUILD_TESTING OR NOT TEST ${required})
+            message(FATAL_ERROR "Missing required test ${required}. Enable testing and provide GLM for body_physics.")
+        endif()
+    endforeach()
+endif()
+
+option(AVATELIER_ENGINE_TEST "Exercise the CPU skeleton adapter on Linux" OFF)
+if(AVATELIER_ENGINE_TEST)
+    set(eve_src "${CMAKE_SOURCE_DIR}/third_party/EVEngine/src")
+    add_executable(engine_skeleton_tests tests/engine_skeleton.cpp src/engine/evskeleton.cpp
+        "${eve_src}/modules/animation/AnimSkeleton.cpp"
+        "${eve_src}/engine/common/Exception.cpp" "${eve_src}/engine/common/RenderTrace.cpp")
+    target_include_directories(engine_skeleton_tests PRIVATE include "${eve_src}/engine" "${eve_src}/modules")
+    target_compile_features(engine_skeleton_tests PRIVATE cxx_std_20)
+    # Discard the unused AnimPose path, which requires the full IK runtime.
+    target_compile_options(engine_skeleton_tests PRIVATE -ffunction-sections)
+    target_link_options(engine_skeleton_tests PRIVATE -Wl,--gc-sections)
+    add_test(NAME engine_skeleton COMMAND engine_skeleton_tests)
 endif()
