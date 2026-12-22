@@ -10,11 +10,13 @@ import tempfile
 from pathlib import Path
 
 
-def smoke(root, suffix):
+def smoke(root, suffix, tag):
     def run(*args):
         return subprocess.check_output([root / ("avatelier" + suffix), *args],
                                        cwd=root, timeout=60)
 
+    if run("--version").decode().strip() != tag[1:]:
+        raise ValueError("Archive and executable versions differ")
     if (root / "examples" / "vest.ava").is_file():
         report = json.loads(run("garment", "examples/vest.ava"))
         cloth = json.loads(run("garment", "examples/vest.ava", "--cloth"))
@@ -77,15 +79,14 @@ def package(tag, target):
             }
             for example, folder in bundled.items():
                 source_file = Path("source") / folder / example
-                if source_file.is_file():
-                    shutil.copy2(source_file, root / "examples")
+                shutil.copy2(source_file, root / "examples")
         shutil.copy2("source/README.md", root)
         shutil.copytree("source/docs", root / "docs")
         archive = shutil.make_archive(str(Path("dist").resolve() / name),
                                       "zip" if windows else "gztar", tmp, name)
         extracted = Path(tmp) / "check"
         shutil.unpack_archive(archive, extracted)
-        smoke(extracted / name, suffix)
+        smoke(extracted / name, suffix, tag)
         print("Verified", archive)
 
 
