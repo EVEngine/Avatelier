@@ -10,6 +10,7 @@
 #include <csignal>
 #include <deque>
 #include <map>
+#include <set>
 #include <mutex>
 #include <Poco/Dynamic/Var.h>
 #include <Poco/Exception.h>
@@ -1153,6 +1154,11 @@ int run_mcp()
     const auto root = repository();
     Kimodo kimodo;
     Lane gpu(root), studioLane(root), files(root);
+    // Reject unknown tools synchronously, even when the Studio queue is busy.
+    std::set<std::string> registered;
+    const auto catalog = tools();
+    for (unsigned i = 0; i < catalog->size(); ++i)
+        registered.insert(as_object(catalog->get(i))->getValue<std::string>("name"));
     bool initialized = false;
     std::string line;
     while (std::getline(std::cin, line))
@@ -1185,7 +1191,7 @@ int run_mcp()
             if (params && method == "tools/call" && req->has("id") && params->get("name").isString())
             {
                 auto name = params->get("name").convert<std::string>();
-                if (name != "avatelier_status")
+                if (name != "avatelier_status" && registered.contains(name))
                 {
                     auto &lane = name.starts_with("avatelier_kimodo_") ? gpu
                                  : (name == "avatelier_list_motions" || name == "avatelier_archive_motion")

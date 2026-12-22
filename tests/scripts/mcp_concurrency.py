@@ -69,7 +69,9 @@ def run(process, folder, env):
          _meta={"progressToken": "test"})
     assert receive(None)["params"]["progressToken"] == "test"
     assert receive(None)["params"]["progress"] == 2
+    call("unknown", "missing")
     send(5, "ping")
+    assert receive("unknown")["error"]["code"] == -32602
     assert receive(5) == {}
     call(6, "status")
     assert receive(6)["structuredContent"]["outstanding"] == 2
