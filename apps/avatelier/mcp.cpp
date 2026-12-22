@@ -581,7 +581,7 @@ std::optional<std::string> handle(const std::string &line, bool &initialized, Ki
                 reply->set("result", object({{"protocolVersion", version},
                                              {"capabilities", object({{"tools", object({})}})},
                                              {"serverInfo", object({{"name", std::string("Avatelier")},
-                                                                    {"version", std::string("1.0.0")}})}}));
+                                                                    {"version", std::string(AVATELIER_VERSION)}})}}));
                 initialized = true;
             }
             else if (method == "ping")

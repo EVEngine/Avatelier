@@ -23,3 +23,28 @@ cmake --build build/docs --target docs
 ```
 
 打开 build/docs/html/index.html。新增公开接口时更新头文件注释、双语指南和对应测试。
+
+## 合并与发布检查
+
+开发分支通过 PR 合入 dev，稳定版本从 dev 提交 PR 到 main。管理员使用具有仓库
+Administration 写权限的 GitHub CLI 身份，在仓库根目录执行
+`python3 .github/scripts/gates.py --protect`，创建或更新 Avatelier required CI
+规则集并检查两个分支的生效规则。规则要求通过 PR、同步目标分支并通过三平台核心、
+Windows 引擎、Linux 消毒器及文档构建检查。管理员也受规则约束。
+
+CI 使用 GLM 1.0.1。独立构建时设置 `-DAVATELIER_WITH_EVENGINE=OFF -DAVATELIER_CI=ON`
+和 `-DAVATELIER_GLM_INCLUDE=/path/to/glm-root`（该目录下有 glm/glm.hpp）。
+Linux 的 `AVATELIER_ENGINE_TEST=ON` 还需要检出 EVEngine 子模块。
+Debug 消毒器任务覆盖六项测试，发布构建对 Debug 和 Release 分别执行完整独立测试集。
+发布演练的 Debug 启用优化并保留符号和断言，Windows 关闭标准库迭代器调试，
+避免长时间仿真超时。单项测试限时 3600 秒。
+
+发布前等待 main 的 push 检查完成，用 `python3 .github/scripts/gates.py <完整提交SHA>`
+检查候选提交。对该提交创建 v主版本.次版本.补丁号 标签并发布为预发布。
+工作流核对三个压缩包和 SHA256SUMS.txt，上传后回读，复查提交和 CI，再转为正式版。
+不要手工直接发布正式版，发布事件发生在 GitHub 公开版本之后，工作流无法拦截手工操作。
+同名附件内容不同或存在额外附件时停止，需维护者检查预发布中的冲突文件。
+重试时优先重新运行失败的 finish 作业，复用同批构建产物。
+
+修改发布脚本的 PR 会触发只读三平台演练，也可手动运行 Release 并保持 publish 关闭。
+空标签使用 0.0.0。旧提交若缺少版本接口或必测项目，不能通过当前发布验证。
