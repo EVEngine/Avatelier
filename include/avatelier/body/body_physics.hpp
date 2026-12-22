@@ -9,7 +9,6 @@ namespace avatelier
 /// Stateful per-character solver. Keep the same instance across consecutive frames.
 struct BodyPhysics : ContactTissue
 {
-    // Timeline cuts invalidate temporal state, not topology or GPU resources.
     /// Clear temporal state after a timeline discontinuity while retaining the topology.
     void cut()
     {
@@ -22,12 +21,19 @@ struct BodyPhysics : ContactTissue
         for (auto &a : nodes)
             a.offset = a.slip = a.velocity = a.warm = P(0);
     }
-    // A frame is a transaction: advance tissue drivers once, resolve all IK
-    // trials against that field, integrate contact, then publish one surface.
     /// Advance tissue once, resolve contact and IK, and publish the accepted surface.
     /// The time step dt is in seconds and is clamped to [0.001, 0.05] after validation.
     /// @return True if a surface was published. False if advanceFrame did not accept a frame.
     /// @throws std::invalid_argument For negative or non-finite dt or mode outside 0 through 3.
+    /// @param pose Skinning palette updated during IK.
+    /// @param ik Mutable constraints and solved targets.
+    /// @param skin Callback for refreshing the pose after IK.
+    /// @param hands Allow finger conformance.
+    /// @param dt Elapsed seconds before clamping.
+    /// @param mode Contact mode from 0 through 3.
+    /// @param prepareLayers Callback producing the tissue field for the clamped interval.
+    /// @param debug Enable contact marking.
+    /// @param mark Callback accepting a marked vertex index.
     template <class Rig, class Skin, class Layers, class Mark>
     bool step(BodyPose &pose, Rig &ik, Skin skin, bool hands, float dt, int mode, Layers prepareLayers, bool debug,
               Mark mark)
@@ -43,12 +49,25 @@ struct BodyPhysics : ContactTissue
     }
     std::array<P, 15> shownJoints{};
     static constexpr int groups[] = {0, 0, 0, 1, 1, 2, 0, 5, 5, 3, 3, 4, 0, 6, 6};
+    /// Interpolate a displayed joint toward its IK goal using the accepted fraction of its limb's swept
+    /// motion.
+    /// @param ik Rig supplying target joint positions in metres.
+    /// @param i Control index from 0 to 14.
+    /// @return Projected joint position in metres.
     template <class Rig> glm::vec3 projectedJoint(const Rig &ik, int i) const
     {
         int c = chain(groups[i]);
         return glm::mix(glm::vec3(carry[c] * glm::vec4(shownJoints[i], 1)), ik.world[i], advance[c]);
     }
     float beforeIK = 0, afterIK = 0;
+    /// Limit limb travel against contact, retry pinned IK where feasible and resolve the accepted
+    /// contacts. The callback refreshes skinning after an IK trial.
+    /// @param pose Mutable skinning pose.
+    /// @param ik Rig whose pinned goals constrain the correction.
+    /// @param updateIK Callback to refresh skinning after IK.
+    /// @param hands Enable finger correction.
+    /// @param dt Elapsed seconds.
+    /// @param softness Compliance scale for contact.
     template <class Rig, class Skin>
     void solveContact(BodyPose &pose, Rig &ik, Skin updateIK, bool hands, float dt, float softness)
     {
@@ -132,13 +151,26 @@ struct BodyPhysics : ContactTissue
         s.resolve(dt, std::move(hits));
     }
     std::array<glm::mat4, 47> drive{};
+    /// Solve the starting contacts and retain the accepted palette as the basis for subsequent motion.
+    /// @param pose Initial palette.
+    /// @param dt Elapsed seconds.
+    /// @param softness Compliance scale for the first contact solve.
     void seed(const BodyPose &pose, float dt, float softness)
     {
         solve(pose, dt, softness);
         drive = accepted;
     }
 
-    // One accepted input per step. A rejected IK trial never advances tissue time.
+    /// Process one candidate pose using the prepared tissue field. Return false when no surface update
+    /// is needed. Call step() for the full publication sequence.
+    /// @param pose Mutable palette for the candidate frame.
+    /// @param ik Interactive rig holding pending contacts.
+    /// @param updateIK Callback for regenerating the palette.
+    /// @param hands Allow hand conformance.
+    /// @param dt Clamped frame duration in seconds.
+    /// @param skinMode Contact mode from 0 through 3.
+    /// @param dynamic Keep updating while layers are moving.
+    /// @return True if the caller should publish a new frame.
     template <class Rig, class Skin>
     bool advanceFrame(BodyPose &pose, Rig &ik, Skin updateIK, bool hands, float dt, int skinMode, bool dynamic)
     {

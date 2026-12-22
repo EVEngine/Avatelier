@@ -89,6 +89,57 @@ class SiteLinks(HTMLParser):
                 self.urls.add(value)
 
 
+def xml_text(element):
+    return "" if element is None else "".join(element.itertext()).strip()
+
+
+def check_public_api(xml, index):
+    """Check each declaration, including overloads, instead of matching names in HTML."""
+    counts = dict.fromkeys(("class", "struct", "function", "param", "return"), 0)
+    required = {"circumference_mm", "fit_channel", "evaluate_body", "fit_upper_arm",
+                "build_character", "write_glb", "compile_pattern", "simulate"}
+    errors = []
+    for item in index.findall("compound"):
+        kind = item.get("kind")
+        if kind not in ("namespace", "class", "struct"):
+            continue
+        if item.findtext("name").split("::")[0] != "avatelier":
+            continue
+        compound = ET.parse(xml / (item.attrib["refid"] + ".xml")).find("compounddef")
+        if compound.get("prot", "public") != "public":
+            continue
+        if kind != "namespace":
+            counts[kind] += 1
+            if not xml_text(compound.find("briefdescription")):
+                errors.append(f"{item.findtext('name')}: missing type summary")
+
+        for fn in compound.findall("./sectiondef/memberdef[@kind='function'][@prot='public']"):
+            counts["function"] += 1
+            name = fn.findtext("qualifiedname") or fn.findtext("name")
+            if item.findtext("name") == "avatelier":
+                required.discard(fn.findtext("name"))
+            if not xml_text(fn.find("briefdescription")):
+                errors.append(f"{name}: missing function summary")
+            params = [arg.findtext("declname") for arg in fn.findall("param")]
+            counts["param"] += len(params)
+            documented = set()
+            for entry in fn.findall(".//parameterlist[@kind='param']/parameteritem"):
+                if xml_text(entry.find("parameterdescription")):
+                    documented.update(xml_text(p) for p in entry.findall(".//parametername"))
+            if set(params) != documented:
+                errors.append(f"{name}: check @param for {set(params) ^ documented}")
+            # Constructors and destructors have an empty return type in Doxygen XML.
+            if xml_text(fn.find("type")) not in ("", "void"):
+                counts["return"] += 1
+                if not xml_text(fn.find(".//simplesect[@kind='return']")):
+                    errors.append(f"{name}: missing @return")
+    if required:
+        errors.append(f"Missing API documentation for {sorted(required)}")
+    if errors:
+        raise SystemExit("\n".join(errors))
+    print("Verified public API: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
+
+
 def check_api(xml):
     """Verify module coverage and contracts using Doxygen's current symbol index."""
     index = ET.parse(xml / "index.xml")
@@ -103,22 +154,7 @@ def check_api(xml):
     if missing:
         raise SystemExit(f"Missing @file or @ingroup in {sorted(missing)}")
 
-    required = {"circumference_mm", "fit_channel", "evaluate_body", "fit_upper_arm",
-                "build_character", "write_glb", "compile_pattern", "simulate"}
-    api = ET.parse(xml / "namespaceavatelier.xml")
-    for member in api.findall(".//memberdef[@kind='function']"):
-        name = member.findtext("name")
-        if name not in required:
-            continue
-        params = {arg.findtext("declname") for arg in member.findall("param")}
-        documented = {p.text for p in member.findall(".//parameterlist[@kind='param']//parametername")}
-        if not params or params != documented:
-            raise SystemExit(f"Check @param entries for {name}: {params ^ documented}")
-        if name != "write_glb" and member.find(".//simplesect[@kind='return']") is None:
-            raise SystemExit(f"Missing @return for {name}")
-        required.remove(name)
-    if required:
-        raise SystemExit(f"Missing API documentation for {sorted(required)}")
+    check_public_api(xml, index)
     guide = ET.parse(xml / "cpp_api.xml")
     if guide.find(".//programlisting[@filename='authoring.cpp']/codeline") is None:
         raise SystemExit("API guide must include examples/authoring.cpp")

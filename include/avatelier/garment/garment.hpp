@@ -18,27 +18,43 @@ namespace avatelier
 struct PatternError : std::runtime_error
 {
     int line;
+    /// Store a source line and diagnostic message. Use line zero when the error cannot be attributed to
+    /// one pattern line.
+    /// @param n Source line or zero for a global error.
+    /// @param message Diagnostic text copied into the exception.
     PatternError(int n, const char *message) : std::runtime_error(message), line(n)
     {
     }
 };
+/// Material preset or custom cloth coefficients. Areal density uses grams per square metre. Validate
+/// edited coefficients before simulation.
 struct Fabric
 {
     std::string name;
     double gsm, stretch, shear, bend, damping, friction, drag;
 };
-void validate_fabric(const Fabric &);
+/// Check material coefficients against supported bounds. Invalid material settings raise
+/// std::invalid_argument.
+/// @param fabric Candidate material coefficients.
+void validate_fabric(const Fabric &fabric);
+/// Select cotton, denim, silk or stretch by exact name. Unknown names raise std::invalid_argument.
+/// @param name Case-sensitive preset key.
+/// @return A copy of the selected material coefficients.
 Fabric fabric_preset(std::string_view name);
 /// Owned panel geometry, material and constraints. Vertex positions are in millimetres.
 struct Garment
 {
     using Point = std::array<double, 3>;
+    /// Triangular panel face with separate particle and pattern-corner indices so welded seams retain
+    /// distinct flat coordinates.
     struct Face
     {
         std::string panel;
         std::array<int, 3> vertices;
         std::array<int, 3> corners;
     };
+    /// Pair two named edges in sewing order. Deferred seams keep independent partner particles until
+    /// assembly.
     struct Seam
     {
         std::string a, b;
@@ -48,6 +64,7 @@ struct Garment
         std::vector<int> partners;
         bool attachment = false; // Independent second constraint group at sleeve junctions.
     };
+    /// A panel shaping line with intake width in mm and ordered particle indices defining the dart.
     struct DartLine
     {
         std::string panel;
@@ -60,12 +77,15 @@ struct Garment
         Shear,
         Bend
     };
+    /// Distance constraint between two particles with rest length in mm, relative weight and stretch,
+    /// shear or bend classification.
     struct Spring
     {
         int a, b;
         double length, weight;
         Kind kind;
     };
+    /// Four-particle hinge with a target signed dihedral angle in radians.
     struct Fold
     {
         std::array<int, 4> ids;
@@ -98,15 +118,24 @@ struct Garment
     double clearance_mm = -1, min_gap_mm = 0;
     int inside_samples = 0, sample_count = 0;
     /// Write the assembled Wavefront OBJ in metres.
-    void obj(std::ostream &) const;
+    /// @param output Writable text stream for the mesh.
+    void obj(std::ostream &output) const;
     /// Serialize the cloth model as JSON.
-    void cloth_model(std::ostream &) const;
+    /// @param output Writable text stream for the cloth model.
+    void cloth_model(std::ostream &output) const;
     /// Write the flat sewing diagram as SVG.
-    void sewing_svg(std::ostream &) const;
+    /// @param output Writable text stream for the diagram.
+    void sewing_svg(std::ostream &output) const;
     /// Write static fit, seam and strain diagnostics as JSON.
-    void report(std::ostream &) const;
+    /// @param output Writable text stream for the static report.
+    void report(std::ostream &output) const;
 };
-double fold_angle(const Garment &, const Garment::Fold &);
+/// Measure the current signed dihedral angle in radians from a fold's particle indices and the
+/// garment's current positions.
+/// @param garment Garment supplying current particle positions.
+/// @param fold Hinge referencing four garment particles.
+/// @return Signed angle in radians at the current positions.
+double fold_angle(const Garment &garment, const Garment::Fold &fold);
 enum class Action
 {
     Still,

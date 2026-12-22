@@ -40,8 +40,13 @@ struct QuadCage
     std::vector<Vec3> positions;
     std::vector<std::array<std::uint32_t, 4>> quads;
 };
+/// Construct the editable quadrilateral control mesh before subdivision and final surface fitting.
+/// @param recipe Base dimensions and shape controls.
+/// @return An unsubdivided mesh with positions in metres.
 QuadCage control_cage(const BodyRecipe &recipe);
 /// Horizontal trunk sections in millimetres, ordered chest, waist, hip.
+/// @param character Weighted body in its bind pose.
+/// @return Chest, waist and hip circumferences in mm, in that order.
 std::array<double, 3> measure_girths(const Character &character);
 /// Evaluate fixed topology, implicit tissue offsets and automatic bind weights.
 /// @param recipe Bind dimensions, regional offsets, face and optional joint controls.
@@ -50,12 +55,17 @@ std::array<double, 3> measure_girths(const Character &character);
 /// @see measure_girths for the fitted chest, waist and hip measurements in mm.
 Character build_character(const BodyRecipe &recipe);
 /// Append both scapula joints and reweight posterior torso anchors on a matched bind mesh.
-void bind_scapulae(Character &);
+/// @param character Matched character to modify, without existing scapula joints.
+/// @throws std::invalid_argument If the scapulae already exist or the skin streams are incompatible.
+void bind_scapulae(Character &character);
 /// Independent normalized hand closure. Zero preserves the bind pose.
 struct Grip
 {
     double left = 0, right = 0;
     /// Local glTF quaternion in XYZW order.
+    /// @param joint Named finger joint in the character hierarchy.
+    /// @param hand Hand proportions used to compute curl.
+    /// @return Local joint quaternion in XYZW order.
     std::array<double, 4> rotation(std::string_view joint, HandControls hand = {}) const;
 };
 /// Total abduction from bind in degrees, split between collar and upper arm.
@@ -68,6 +78,7 @@ struct ArmRaise
     bool slide_targets = false;
     static constexpr std::array<double, 10> slide_angles{15, 20, 25, 30, 40, 50, 60, 90, 120, 150};
     /// Interleaved left/right weights in ascending angle order.
+    /// @return Twenty weights interleaved by side at increasing angles.
     std::array<double, 2 * slide_angles.size()> slide_weights() const;
 };
 /// Write a glTF 2 binary with the joint hierarchy, inverse binds and skin attributes.
@@ -78,8 +89,19 @@ struct ArmRaise
 void write_glb(const Character &character, std::ostream &output, Grip grip = {}, ArmRaise raise = {});
 /// Generate neutral and open positions from the same recipe. The initial
 /// jawOpen morph weight is taken from recipe.face.jaw_open.
+/// @param recipe Neutral character controls and initial jaw opening.
+/// @param output Writable binary GLB stream.
+/// @param grip Initial finger curl.
+/// @param raise Arm angles and shoulder correction options.
 void write_jaw_glb(const BodyRecipe &recipe, std::ostream &output, Grip grip = {}, ArmRaise raise = {});
 /// Independent eyes with blink targets and optional jawOpen and mouthSmile.
+/// @param recipe Character and expression controls.
+/// @param output Writable binary GLB stream.
+/// @param jaw Include jawOpen.
+/// @param grip Initial finger curl.
+/// @param smile Include mouthSmile.
+/// @param brows Include eyebrow targets.
+/// @param raise Arm angles and shoulder corrections.
 void write_blink_glb(const BodyRecipe &recipe, std::ostream &output, bool jaw = false, Grip grip = {},
                      bool smile = false, bool brows = false, ArmRaise raise = {});
 } // namespace avatelier

@@ -10,4 +10,4 @@
 
 ## C++ API 文档
 
-新增 include/avatelier 下的头文件时，在文件顶部写 Doxygen 的 `@file`、`@brief` 和 `@ingroup`。模块名见 docs/api.dox。用 `@param` 记录单位和有效范围，用 `@return`、`@throws` 说明结果与失败条件，并注明引用生命周期及原地修改。新增核心入口时同步更新 tools/check_docs.py 中的 check_api 和[示例](examples/authoring.cpp)。按[测试说明](docs/dev/testing.md)验证生成站点与示例。
+新增 include/avatelier 下的头文件时，在文件顶部写 Doxygen 的 `@file`、`@brief` 和 `@ingroup`。模块名见 docs/api.dox。用 `@param` 记录单位和有效范围，用 `@return`、`@throws` 说明结果与失败条件，并注明引用生命周期及原地修改。所有公开类、结构体和函数都需要一句用途摘要。每个形参必须命名并提供 `@param`，每个非 void 函数需提供 `@return`。检查脚本会自动遍历重载。新增核心用法时请同步更新[示例](examples/authoring.cpp)。按[测试说明](docs/dev/testing.md)验证生成站点与示例。

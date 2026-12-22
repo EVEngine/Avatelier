@@ -38,4 +38,4 @@ cmake --build build/core --config Release --target avatelier_api_example
 ctest --test-dir build/core -C Release -R "^api_example$" -V
 ~~~
 
-生成文档后打开 build/docs/html/cpp_api.html。站点检查会读取同级的 xml 目录，核对每个公开头文件的模块归属、关键函数的参数与返回说明，以及页面是否包含上述示例。只需修改 examples/authoring.cpp 即可同步更新网页代码。
+生成文档后打开 build/docs/html/cpp_api.html。站点检查会读取同级的 xml 目录，核对每个公开头文件的模块归属、所有公开类、结构体和函数的用途说明、各形参的 @param 及非 void 函数的 @return，以及页面是否包含上述示例。只需修改 examples/authoring.cpp 即可同步更新网页代码。

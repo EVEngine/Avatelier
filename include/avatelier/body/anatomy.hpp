@@ -18,6 +18,8 @@ struct ArmControls
 };
 enum class Age { toddler, child, teen, adult, senior };
 enum class Style { natural, anime, heroic, chibi };
+/// Stature and silhouette overrides applied to an age and style preset. Zero height, head count or leg
+/// fraction inherits the preset.
 struct Proportions
 {
     Age age = Age::adult;
@@ -27,7 +29,11 @@ struct Proportions
     double head_width = 1, body_width = 1;
     // Inward displacement of each outer arm as a fraction of stature.
     double arm_inset = 0;
-    bool operator==(const Proportions &) const = default;
+    /// Compare every stored override exactly, including the preset selectors, before reusing a
+    /// generated shape.
+    /// @param other Proportions to compare against.
+    /// @return True if all controls match, including inherited settings.
+    bool operator==(const Proportions &other) const = default;
 };
 /// Signed artistic controls in [-1,1]. Zero preserves the neutral template.
 struct BodyShape
@@ -67,6 +73,10 @@ struct FaceControls
     double focus_mm = 0;
     /// Close-cropped scalp pigment in rest coordinates.
     bool buzz_cut = false;
+    /// Return the selected eye's remaining aperture after smile-induced squint. True selects the
+    /// character's left eye.
+    /// @param left Select the left lid if true and right lid otherwise.
+    /// @return Aperture after squint, with zero representing a closed lid.
     double lid_open(bool left) const
     {
         return (left ? left_open : right_open) * (1 - smile_squint * smile);
@@ -109,6 +119,7 @@ struct BodyRecipe
     HandControls hand{};
 };
 /// Editable artistic starting points with the same joint hierarchy.
+/// @return An independent male preset with a 1780 mm stature.
 inline BodyRecipe male_recipe()
 {
     BodyRecipe r;
@@ -124,6 +135,9 @@ inline BodyRecipe male_recipe()
     r.shape = {-.55, 1, -.55, -.45, 4, 2, 0, 0, 4};
     return r;
 }
+/// Create an editable 1650 mm female starting recipe with regional, limb and facial defaults. Each call
+/// returns an independent value.
+/// @return A female preset with the same base joint hierarchy as male_recipe().
 inline BodyRecipe female_recipe()
 {
     BodyRecipe r;

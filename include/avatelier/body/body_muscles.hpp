@@ -23,6 +23,8 @@ struct TissueHistory {
     std::vector<Vec3> base;
     std::vector<bool> active;
 };
+/// Output of a whole-body muscle solve, including deformed layers and diagnostics for contact, volume
+/// preservation and passive motion.
 struct BodyMuscles
 {
     ShoulderSkin layers;
@@ -49,8 +51,19 @@ struct BodyMuscles
 /// Pass matching posed surfaces in metres, including bones. The six shoulder
 /// groups keep their specialized topology and can be supplied already solved.
 /// All other muscle lofts use the 24-sample anatomy_geometry format.
+/// @param posed Skinned character before the muscle pass.
+/// @param anatomy Posed anatomy including bone obstacles.
+/// @param drives Activation and deformation controls keyed by muscle.
+/// @param passive_neighbors Include response of adjacent passive tissue.
+/// @param history Optional persistent state updated across frames.
+/// @return Solved layers and contact and volume diagnostics.
 BodyMuscles solve_body_muscles(const Character &posed, std::span<const AnatomyPart> anatomy,
                                const std::map<std::string, MuscleDrive> &drives, bool passive_neighbors = false, TissueHistory *history = nullptr);
 /// Snapshot from the straight-arm bind, flexion in degrees [0,110].
+/// @param bind Character in straight-arm bind pose.
+/// @param anatomy Matching bind anatomy.
+/// @param side Arm to bend.
+/// @param degrees Elbow flexion from 0 to 110 degrees.
+/// @return A muscle snapshot at the requested elbow angle.
 BodyMuscles flex_elbow(const Character &bind, std::span<const AnatomyPart> anatomy, Side side, double degrees);
 } // namespace avatelier

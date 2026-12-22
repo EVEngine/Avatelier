@@ -30,6 +30,7 @@ struct Mannequin
         std::uint32_t hand_cap{};
     };
     ArmRegion left_arm{}, right_arm{};
+    /// Landmark rings on one leg. The indices refer to the owning mannequin's vertex array.
     struct LegRegion
     {
         Loop hip, knee, ankle, foot;
@@ -37,5 +38,9 @@ struct Mannequin
     LegRegion left_leg{}, right_leg{};
 };
 /// Procedural fitting proxy v1. Y up, +Z forward, metres. Six overlapping shells.
+/// @param dimensions Stature and torso measurements in mm.
+/// @param legs Leg segment and hip spacing ratios.
+/// @param shoulder_slope Shoulder shape control.
+/// @return Six indexed measurement shells with stable landmark loops.
 Mannequin mannequin(Dimensions dimensions = {}, LegControls legs = {}, double shoulder_slope = 0);
 } // namespace avatelier

@@ -10,7 +10,8 @@
 #include <vector>
 namespace avatelier
 {
-// Template rig adapter. Positions in metres. Indices 17..46 are the two hands.
+/// Skinning input in metres. Vertex joint IDs and weights address a 47-matrix palette whose last 30
+/// entries drive the fingers.
 struct BodyPose
 {
     using M = glm::mat4;
@@ -23,15 +24,25 @@ struct BodyPose
     bool female = false;
     M palette[47];
     bool interactive = false;
+    /// Initialize every joint transform to identity. Populate per-vertex indices and weights before
+    /// sampling.
     BodyPose()
     {
         for (auto &m : palette)
             m = M(1);
     }
+    /// Build a homogeneous translation matrix for a displacement in metres.
+    /// @param p Translation in metres.
+    /// @return Translation in the last column of a homogeneous transform.
     static M translate(P p)
     {
         return glm::translate(M(1), p);
     }
+    /// Blend the four palette entries for vertex i using its skin weights. Both vertex arrays and the
+    /// supplied palette must cover every referenced index.
+    /// @param i Vertex index into weights and joint IDs.
+    /// @param matrices Palette indexed by the vertex joint IDs.
+    /// @return Linear blend matrix for the selected vertex.
     M skinMatrix(size_t i, const M *matrices) const
     {
         const auto &w = weights[i];
@@ -43,6 +54,8 @@ struct BodyPose
         return t;
     }
 };
+/// Snapshot of the most recently published body surface. Use sample() to handle both deformed and
+/// palette-only frames.
 struct BodySurface
 {
     using V = std::array<float, 3>;
@@ -51,10 +64,18 @@ struct BodySurface
     bool deformed = false;
     uint64_t generation = 0;
     std::array<glm::mat4, 47> publishedPose{};
+    /// A model-space vertex position in metres paired with its shading normal.
     struct Sample
     {
         glm::vec3 position, normal;
     };
+    /// Read deformed vertex i when available, otherwise skin bind position p and normal n with the
+    /// published palette or the initial bind palette.
+    /// @param bind Matching bind weights and initial transforms.
+    /// @param i Vertex index in the bound mesh.
+    /// @param p Bind position in metres.
+    /// @param n Bind shading normal.
+    /// @return Position in metres and shading normal for one vertex.
     Sample sample(const BodyPose &bind, size_t i, glm::vec3 p, glm::vec3 n) const
     {
         if (deformed)
@@ -63,6 +84,10 @@ struct BodySurface
         n = glm::mat3(t) * n;
         return {glm::vec3(t * glm::vec4(p, 1)), glm::dot(n, n) > 1.e-12f ? glm::normalize(n) : glm::vec3(0, 1, 0)};
     }
+    /// Read a deformed position in metres by vertex index. Throws std::logic_error when only skinning
+    /// is available.
+    /// @param i Vertex index in the published positions.
+    /// @return Published XYZ coordinates in metres.
     glm::vec3 point(size_t i) const
     {
         if (!deformed)
@@ -70,6 +95,10 @@ struct BodySurface
         auto v = positions.at(i);
         return {v[0], v[1], v[2]};
     }
+    /// Read the deformed shading normal by vertex index. Throws std::logic_error when only skinning is
+    /// available.
+    /// @param i Vertex index in the published normals.
+    /// @return Published shading direction.
     glm::vec3 normal(size_t i) const
     {
         if (!deformed)
