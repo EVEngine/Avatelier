@@ -1,0 +1,73 @@
+#pragma once
+#include "avatelier/body/geometry.hpp"
+#include <iosfwd>
+#include <optional>
+#include <string_view>
+namespace avatelier
+{
+/// Up to four joint indices into Character::skeleton. Unit-sum linear blend weights.
+struct SkinWeight
+{
+    std::array<std::uint16_t, 4> joints{};
+    std::array<float, 4> weights{};
+};
+using Vec3 = std::array<float, 3>;
+/// Unified bind surface in metres. The legacy fitting mannequin remains independent.
+struct Character
+{
+    Skeleton skeleton;
+    std::array<double, 4> eye_rotation{0, 0, 0, 1};
+    std::vector<Vec3> positions, normals;
+    std::vector<std::array<std::uint32_t, 3>> triangles;
+    std::vector<SkinWeight> skin;
+    std::vector<float> fat_mm;
+    /// Optional linear RGB multipliers, one per vertex when present.
+    std::vector<Vec3> colors;
+    /// Authoring topology. Triangles are the indexed evaluation and GLB view.
+    std::vector<std::array<std::uint32_t, 4>> quads;
+    /// Bind proportions for grip evaluation.
+    HandControls hand{};
+    /// Absolute local rotations for finite fixation, left then right.
+    std::optional<std::array<std::array<double, 4>, 2>> focused_eyes;
+};
+/// Unsubdivided editing mesh in metres, before soft tissue and girth fitting.
+struct QuadCage
+{
+    std::vector<Vec3> positions;
+    std::vector<std::array<std::uint32_t, 4>> quads;
+};
+QuadCage control_cage(const BodyRecipe &recipe);
+/// Horizontal trunk sections in millimetres, ordered chest, waist, hip.
+std::array<double, 3> measure_girths(const Character &character);
+/// Evaluate fixed topology, implicit tissue offsets and automatic bind weights.
+Character build_character(const BodyRecipe &recipe);
+/// Append both scapula joints and reweight posterior torso anchors on a matched bind mesh.
+void bind_scapulae(Character &);
+/// Independent normalized hand closure. Zero preserves the bind pose.
+struct Grip
+{
+    double left = 0, right = 0;
+    /// Local glTF quaternion in XYZW order.
+    std::array<double, 4> rotation(std::string_view joint, HandControls hand = {}) const;
+};
+/// Total abduction from bind in degrees, split between collar and upper arm.
+struct ArmRaise
+{
+    double left = 0, right = 0;
+    /// Enable the pose-specific shoulderSlide GLB morph.
+    bool slide = false;
+    /// Export independent angle samples instead of a fixed-pose correction.
+    bool slide_targets = false;
+    static constexpr std::array<double, 10> slide_angles{15, 20, 25, 30, 40, 50, 60, 90, 120, 150};
+    /// Interleaved left/right weights in ascending angle order.
+    std::array<double, 2 * slide_angles.size()> slide_weights() const;
+};
+/// Write a glTF 2 binary with the joint hierarchy, inverse binds and skin attributes.
+void write_glb(const Character &character, std::ostream &output, Grip grip = {}, ArmRaise raise = {});
+/// Generate neutral and open positions from the same recipe. The initial
+/// jawOpen morph weight is taken from recipe.face.jaw_open.
+void write_jaw_glb(const BodyRecipe &recipe, std::ostream &output, Grip grip = {}, ArmRaise raise = {});
+/// Independent eyes with blink targets and optional jawOpen and mouthSmile.
+void write_blink_glb(const BodyRecipe &recipe, std::ostream &output, bool jaw = false, Grip grip = {},
+                     bool smile = false, bool brows = false, ArmRaise raise = {});
+} // namespace avatelier

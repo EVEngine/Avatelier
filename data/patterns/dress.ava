@@ -1,0 +1,85 @@
+pattern 1
+step 20
+# 20 mm grid, retain cotton areal mass and in-plane response
+fabric custom 165 1650 280 6 2.1 0.42 0.85
+panel back 520 420 0 1020 -140 back
+taper back 200
+cut back 160 400 200 20
+panel front 520 420 0 1020 140 front
+taper front 200
+cut front 160 340 200 80
+dart front 160 20 100 220 16
+dart front 360 20 100 220 16
+dart back 160 20 100 220 12
+dart back 360 20 100 220 12
+panel LF 140 220 -330 1220 140 front
+panel LB 140 220 -330 1220 -140 back
+panel RF 140 220 330 1220 140 front
+panel RB 140 220 330 1220 -140 back
+panel skirtF 520 540 0 480 140 front
+curve skirtF left 0 540 -108 -42 0 from -180
+curve skirtF right 0 540 -108 -42 0 from -180
+panel skirtB 520 540 0 480 -140 back
+curve skirtB left 0 540 -108 -42 0 from -180
+curve skirtB right 0 540 -108 -42 0 from -180
+# Matched cubic cap and armscye offsets, from underarm to shoulder.
+curve front left 220 420 22 36 0
+curve LF right 20 220 -22 -36 0
+curve back left 220 420 14 30 0
+curve LB right 20 220 -14 -30 0
+curve front right 220 420 22 36 0
+curve RF left 20 220 -22 -36 0
+curve back right 220 420 14 30 0
+curve RB left 20 220 -14 -30 0
+edge topLF front 0 420 160 420
+edge sideLF front 0 0 0 200
+edge upperLF LF 0 220 140 220
+edge lowerLF LF 0 0 140 0
+edge armLF front 0 200 0 420
+edge capLF LF 140 0 140 220
+edge topLB back 0 420 160 420
+edge sideLB back 0 0 0 200
+edge upperLB LB 0 220 140 220
+edge lowerLB LB 0 0 140 0
+edge armLB back 0 200 0 420
+edge capLB LB 140 0 140 220
+edge topRF front 360 420 520 420
+edge sideRF front 520 0 520 200
+edge upperRF RF 0 220 140 220
+edge lowerRF RF 0 0 140 0
+edge armRF front 520 200 520 420
+edge capRF RF 0 0 0 220
+edge topRB back 360 420 520 420
+edge sideRB back 520 0 520 200
+edge upperRB RB 0 220 140 220
+edge lowerRB RB 0 0 140 0
+edge armRB back 520 200 520 420
+edge capRB RB 0 0 0 220
+sew topLF topLB
+sew topRF topRB
+sew upperLF upperLB
+sew upperRF upperRB
+sew sideLF sideLB
+sew sideRF sideRB
+sew lowerLF lowerLB
+sew lowerRF lowerRB
+sew armLF capLF
+sew armLB capLB
+sew armRF capRF
+sew armRB capRB
+edge waistF front 0 0 520 0
+edge bandF skirtF 0 540 520 540
+sew waistF bandF
+edge waistB back 0 0 520 0
+edge bandB skirtB 0 540 520 540
+sew waistB bandB
+edge hemLF skirtF 0 0 0 540
+edge hemLB skirtB 0 0 0 540
+sew hemLF hemLB
+edge hemRF skirtF 520 0 520 540
+edge hemRB skirtB 520 0 520 540
+sew hemRF hemRB
+pin topLF
+pin topRF
+pin upperLF
+pin upperRF

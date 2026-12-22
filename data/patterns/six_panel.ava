@@ -1,0 +1,54 @@
+# Drop shoulder top with separate front and back half sleeves, 80 mm side vents.
+pattern 1
+step 20
+fabric cotton
+panel front 520 620 0 820 140 front
+panel back 520 620 0 820 -140 back
+panel LF 300 220 -410 1220 140 front
+panel LB 300 220 -410 1220 -140 back
+panel RF 300 220 410 1220 140 front
+panel RB 300 220 410 1220 -140 back
+taper front 400
+taper back 400
+cut front 160 540 200 80
+cut back 160 600 200 20
+edge topLF front 0 620 160 620
+edge topLB back 0 620 160 620
+edge topRF front 360 620 520 620
+edge topRB back 360 620 520 620
+edge sideLF front 0 80 0 400
+edge sideLB back 0 80 0 400
+edge sideRF front 520 80 520 400
+edge sideRB back 520 80 520 400
+edge upperLF LF 0 220 300 220
+edge lowerLF LF 0 0 300 0
+edge armLF front 0 400 0 620
+edge capLF LF 300 0 300 220
+edge upperLB LB 0 220 300 220
+edge lowerLB LB 0 0 300 0
+edge armLB back 0 400 0 620
+edge capLB LB 300 0 300 220
+edge upperRF RF 0 220 300 220
+edge lowerRF RF 0 0 300 0
+edge armRF front 520 400 520 620
+edge capRF RF 0 0 0 220
+edge upperRB RB 0 220 300 220
+edge lowerRB RB 0 0 300 0
+edge armRB back 520 400 520 620
+edge capRB RB 0 0 0 220
+sew topLF topLB
+sew topRF topRB
+sew upperLF upperLB
+sew upperRF upperRB
+sew sideLF sideLB
+sew sideRF sideRB
+sew lowerLF lowerLB
+sew lowerRF lowerRB
+sew armLF capLF
+sew armLB capLB
+sew armRF capRF
+sew armRB capRB
+pin topLF
+pin topRF
+pin upperLF
+pin upperRF

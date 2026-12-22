@@ -11,11 +11,26 @@ from pathlib import Path
 
 
 def smoke(root, suffix):
-    def run(tool, *args):
-        return subprocess.check_output([root / ("avatelier_" + tool + suffix), *args],
+    def run(*args):
+        return subprocess.check_output([root / ("avatelier" + suffix), *args],
                                        cwd=root, timeout=60)
 
-    run("mannequin", "--glb", "character.glb")
+    if (root / "examples" / "vest.ava").is_file():
+        report = json.loads(run("garment", "examples/vest.ava"))
+        cloth = json.loads(run("garment", "examples/vest.ava", "--cloth"))
+        if (len(report["seams"]) != 4 or len(report["pins"]) != 10 or
+                report["max_abs_strain"] > .05 or cloth["inverseMasses"].count(0) != 10 or
+                len(cloth["triangles"]) != 3 * report["triangles"]):
+            raise ValueError("Incorrect garment constraints")
+        if (root / "examples/adaptive.ava").exists():
+            fit = json.loads(run("garment", "examples/adaptive.ava", "--body", "1550", "360", "810", "635", "855"))
+            if Path("source/src/garment/dynamics.cpp").exists():
+                motion = json.loads(run("garment", "examples/adaptive.ava", "--fabric", "silk", "--simulate", "2"))
+                if motion["frame"] != 2 or motion["fabric"] != "silk" or motion["mass_g"] <= 0:
+                    raise ValueError("Fabric simulation failed")
+            if fit["inside_samples"] or fit["max_abs_strain"] > .12:
+                raise ValueError("Adaptive vest fit failed")
+    run("body", "--glb", "character.glb")
     data = (root / "character.glb").read_bytes()
     magic, version, size, length, kind = struct.unpack_from("<4sIII4s", data)
     if (magic, version, size, kind) != (b"glTF", 2, len(data), b"JSON"):
@@ -23,10 +38,11 @@ def smoke(root, suffix):
     model = json.loads(data[20:20 + length])
     if not model["skins"][0]["joints"] or not model["meshes"]:
         raise ValueError("Missing skeleton or mesh")
-    obj = run("mannequin", "--layer", "muscles")
+    obj = run("body", "--layer", "muscles")
     if b"o pectoralis_sternal.L" not in obj or b"\nf " not in obj:
         raise ValueError("Missing muscle geometry")
-    result = json.loads(run("fit_example", "800"))
+    result = json.loads(subprocess.check_output(
+        [root / ("avatelier_fit_example" + suffix), "800"], cwd=root, timeout=60))
     if result["status"] != "matched" or abs(result["measured_mm"] - 800) > .1:
         raise ValueError("Incorrect fit")
 
@@ -48,8 +64,21 @@ def package(tag, target):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / name
         root.mkdir()
-        for program in ("avatelier_mannequin", "avatelier_fit_example"):
+        for program in ("avatelier", "avatelier_fit_example"):
             shutil.copy2(binary / (program + suffix), root)
+        # Previews of older tags can predate the garment command.
+        if Path("source/apps/avatelier/garment.cpp").exists():
+            (root / "examples").mkdir()
+            bundled = {
+                "vest.ava": "data/patterns", "band.ava": "data/patterns",
+                "adaptive.ava": "data/patterns", "pleated.ava": "data/patterns",
+                "belted.ava": "data/patterns", "flex.ava": "data/patterns",
+                "optimized.ava": "data/patterns", "graded.ava": "data/patterns",
+            }
+            for example, folder in bundled.items():
+                source_file = Path("source") / folder / example
+                if source_file.is_file():
+                    shutil.copy2(source_file, root / "examples")
         shutil.copy2("source/README.md", root)
         shutil.copytree("source/docs", root / "docs")
         archive = shutil.make_archive(str(Path("dist").resolve() / name),

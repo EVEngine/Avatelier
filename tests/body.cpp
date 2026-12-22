@@ -1,4 +1,4 @@
-#include "avatelier/body.hpp"
+#include "avatelier/body/body.hpp"
 #include <array>
 #include <cmath>
 #include <limits>

@@ -1,106 +1,64 @@
 # Avatelier
 
-An open-source toolkit for AI agents to create game characters and design clothes.
-See [architecture](docs/architecture.md) for the design and prototype scope.
+给 AI agent 和人一起用的开源角色与服装工具。一份带修订号的角色配方生成可测量的人体、合身的服装和一份校验报告。数值结果不依赖渲染器，也不依赖大模型。
 
-## Documentation · 文档
+人和 agent 改的是同一份配方。人打开 Studio 看和改。agent 用同一条 `avatelier` 命令：直接运行是命令行，`avatelier mcp` 则用 MCP 提供同一套操作。
+
+| 入口 | 作用 |
+| --- | --- |
+| `avatelier body` | 按配方生成人台，导出 OBJ、GLB、骨骼或解剖层 |
+| `avatelier garment` | 编译版型，检查缝合、合身和布料 |
+| `avatelier mcp` | 本进程的 stdio MCP：Studio 重力和 Kimodo 动作。不依赖 Python 的 MCP 库 |
+| Studio | 体型、脸、头发、服装和姿势的视窗。人先打开它，agent 再连到这个窗口 |
+
+`avatelier_fit_example` 只留在测试里，核对一条 600–1000 mm 的合成截面。
+
+## 文档
 
 | | 中文 | English |
 | --- | --- | --- |
-| User guide | [生成人台](docs/usr/start.md) | [Generate a mannequin](docs/en/usr/start.md) |
-| Development | [引擎与 CI](docs/dev/build.md) | [Engine and CI](docs/en/dev/build.md) |
-| Design | [人体与服装路线](docs/dev/anatomy.md) | [Anatomy and garment roadmap](docs/en/dev/anatomy.md) |
+| 使用 | [生成人台](docs/guide/zh/start.md) | [Generate a mannequin](docs/guide/en/start.md) |
+| 命令细节 | [现有命令](docs/guide/cli.md) | [Current commands](docs/guide/cli.md) |
+| 人体求解 | [一帧怎么算](docs/design/body.md) | [Frame order](docs/design/body.md) |
+| 构建 | [引擎与 CI](docs/design/dev/build.md) | [Engine and CI](docs/design/en/build.md) |
 
-Build the bilingual site and C++ API reference with Doxygen, without submodules.
+## 构建
 
-```sh
-cmake -S docs -B build/docs
-cmake --build build/docs --target docs
+需要 Git、CMake 3.24+、Python 3、C++20 编译器和 Vulkan SDK。Windows 上先安装 Visual Studio 的 C++ 工具。第一次配置 EVEngine 需要网络。
+
+只编译人体、服装和测试，不构建引擎：
+
+```powershell
+cmake -S . -B build/core -DAVATELIER_WITH_EVENGINE=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build/core --config Release
+ctest --test-dir build/core -C Release --output-on-failure
 ```
 
-Open `build/docs/html/index.html`. For a CPU-only build without EVEngine use
-`cmake -S . -B build/core -DAVATELIER_WITH_EVENGINE=OFF -DCMAKE_BUILD_TYPE=Release`.
-
-## Build
-
-Use Git, CMake 3.24 or newer, Python 3, a C++20 toolchain and the Vulkan SDK.
-On Windows run the following from the repository root with Visual Studio C++
-tools installed. The first configuration needs network access to bootstrap
-EVEngine dependencies. Keep the checkout path short on Windows.
+包含 EVEngine 时：
 
 ```powershell
 git submodule update --init --recursive
 cmake -S . -B build
 cmake --build build --config Release --target check_modules
-$env:CMAKE_BUILD_PARALLEL_LEVEL = "4"
 cmake --build build --config Release --target avatelier_engine
 ```
 
-For single-configuration generators pass `-DCMAKE_BUILD_TYPE=Release` at configure time.
-The parent uses ExternalProject because EVEngine expects its own CMake source root.
-The engine build tree is in `build/engine`. Its object libraries are built there.
-The parent does not yet link an application.
+## 目录
 
-## Module selection
-
-Edit the `modules` list in cmake/EVEngine.cmake and rerun the commands above.
-The parent reads EVEngine's manifest, follows mandatory dependencies and
-switches off other modules, including gameplay features in the minimal preset.
-For example, avatar requires inventory and scene, and animation requires action.
-The check_modules target compares the actual engine cache with the selected
-set and checks that the host, demo and engine tests stay disabled.
-
-## Engine development
-
-The Git submodule records the exact EVEngine commit. No EVEngine SDK is needed.
-For engine work create a branch inside third_party/EVEngine before committing.
-Publish engine changes upstream before recording a new Git pointer in Avatelier.
-After pulling changes run `git submodule update --init --recursive` again.
-
-## Body fitting prototype
-
-After configuring the parent, run the CPU example and tests on Windows.
-
-```powershell
-cmake --build build --config Release --target avatelier_fit_example body_tests mannequin_tests anatomy_tests skeleton_tests geometry_tests avatelier_evmesh
-ctest --test-dir build -C Release --output-on-failure
-.\build\Release\avatelier_fit_example.exe 800
+```text
+apps/avatelier     命令行与 MCP
+apps/studio        人物工作台
+src/body           人台、骨骼、脸、解剖和软组织
+src/pose           摆姿与动作
+src/garment        版型、缝合和布料
+src/hair           发片生成
+src/engine         EVEngine 网格适配
+data/patterns      示例版型
+data/hair          四款发型
+data/studio        Studio 笔尖
+data/reference     测量表和骨骼常量
+docs/guide         使用说明
+docs/design        设计和求解约定
 ```
 
-The argument is the target circumference in millimetres. A synthetic square
-ring spans 600–1000 mm. Exit codes are 0 for a match, 1 for an unmet target
-and 2 for invalid input. The EVEngine mesh adapter is compiled separately.
-
-## Original parametric mannequin
-
-Avatelier authors its own geometry. No external human mesh or morph data is
-required. Build and export a fitting proxy with PowerShell 7.4+ or a POSIX shell.
-
-```powershell
-cmake --build build --config Release --target avatelier_mannequin mannequin_tests
-./build/Release/avatelier_mannequin 1750 420 960 800 980 > body.obj
-```
-
-Arguments in mm are height (1400–2100), torso shoulder span (320–540),
-chest (700–1300), waist (550–1250) and hips (750–1350). Omit all arguments
-for the example defaults. These are independent software bounds, not
-anthropometric validity guarantees. OBJ uses metres, Y up, +Z forward.
-The 32-point loops use fixed indices. Shoulder span excludes the arm shells.
-Six closed shells overlap at joints. This is a measuring proxy without skin weights,
-UVs or continuous joint surfaces. Do not use it as a finished animation mesh.
-
-## Bind skeleton
-
-Add `--legs 1.10 1.05` for symmetric thigh and shin height ratios.
-Append `--skeleton` to emit a 25-joint JSON hierarchy in mm using the same
-recipe. OBJ remains in metres. See the user guide for parent indices and units.
-Use `--layer anatomy` for closed internal geometry proxies, or select `bones`, `muscles` or `tendons` separately.
-
-### Skinned character preview
-
-Use the continuous surface for mesh export. The original fitting mannequin remains the default. Chest, waist and hip targets constrain the final skin even when regional controls change.
-
-```sh
-avatelier_mannequin --surface > skin.obj
-avatelier_mannequin --muscle vastus_lateralis.L 1.2 --fat abdomen 8 --glb character.glb
-```
+求解器保持现在的一帧结构：`BodyPhysics::step` 先推进组织，再做 IK 和接触，最后发布一个表面。衣服和肩部研究读这个表面。

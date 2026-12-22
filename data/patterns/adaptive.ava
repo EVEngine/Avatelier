@@ -1,0 +1,51 @@
+pattern 1
+step 20
+fit 5
+let ease = 40
+let half = up((max(body.chest, max(body.hip,body.waist)) + ease) / 4)
+let width = half * 2
+let depth = round(body.chest * 0.143)
+let hem = round(body.pelvis_y - body.height * 0.015)
+let length = up(body.neck_y - hem + 60)
+let side = snap(body.chest_y - hem - 20)
+let arm = length - side
+let neck = snap(body.height * 0.07)
+let inset = max(60, half - snap(body.shoulder * 0.44))
+let left = snap(half * (1-neck/(half-inset)))
+let right = width-left
+let drop = snap(body.height * 0.06)
+panel front width length 0 hem depth front
+panel back width length 0 hem -depth back
+taper front side
+taper back side
+# Cubic offsets across the top and both armholes
+let scoop = round(drop*1.6)
+let back_scoop = round(drop*1.3)
+curve front top left right scoop scoop 0
+curve back top left right back_scoop back_scoop 0
+curve front left side length round(inset*1.45) round(inset*1.1) inset
+curve front right side length round(inset*1.45) round(inset*1.1) inset
+curve back left side length round(inset*1.35) inset inset
+curve back right side length round(inset*1.35) inset inset
+# Symmetrical double-ended waist darts
+let waist = snap(body.lumbar_y - hem)
+let take = round(min(34,max(6,(width*2-body.waist-90)/5)))
+let dx = snap(half*0.39)
+dart front half-dx 20 waist side take
+dart front half+dx 20 waist side take
+dart back half-dx 20 waist side take
+dart back half+dx 20 waist side take
+edge fl front 0 0 0 side
+edge bl back 0 0 0 side
+edge fr front width 0 width side
+edge br back width 0 width side
+edge fsl front 0 length left length
+edge bsl back 0 length left length
+edge fsr front right length width length
+edge bsr back right length width length
+sew fl bl
+sew fr br
+sew fsl bsl
+sew fsr bsr
+support fsl
+support fsr

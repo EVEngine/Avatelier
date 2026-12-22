@@ -1,0 +1,35 @@
+# millimetres, local origin at bottom left
+pattern 1
+step 20
+panel front 500 620 0 820 110 front
+panel back 500 620 0 820 -110 back
+taper front 400
+taper back 400
+cut front 0 400 40 220
+cut front 40 420 20 200
+cut front 60 440 20 180
+cut front 460 400 40 220
+cut front 440 420 20 200
+cut front 420 440 20 180
+cut back 0 400 40 220
+cut back 40 420 20 200
+cut back 60 440 20 180
+cut back 460 400 40 220
+cut back 440 420 20 200
+cut back 420 440 20 180
+cut front 160 540 180 80
+cut back 160 600 180 20
+edge f_left front 0 0 0 400
+edge b_left back 0 0 0 400
+edge f_right front 500 0 500 400
+edge b_right back 500 0 500 400
+edge f_shoulder_l front 80 620 160 620
+edge b_shoulder_l back 80 620 160 620
+edge f_shoulder_r front 340 620 420 620
+edge b_shoulder_r back 340 620 420 620
+sew f_left b_left
+sew f_right b_right
+sew f_shoulder_l b_shoulder_l
+sew f_shoulder_r b_shoulder_r
+pin f_shoulder_l
+pin f_shoulder_r

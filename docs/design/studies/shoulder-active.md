@@ -1,0 +1,19 @@
+# P10.17 · Shoulder and upper-arm experiment
+
+## Imaging and attribution
+
+Manual tracings in mri117.py are adapted from Yamauchi et al. (2015), [Specific characterization of regional storage fat in upper and lower limbs of young healthy adults, Fig. 1a](https://pmc.ncbi.nlm.nih.gov/articles/PMC4529424/#Fig1), © Yamauchi et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). DOI 10.1186/s40064-015-1181-6. Plate file 40064_2015_1181_Fig1_HTML.jpg. The two biceps and two triceps outlines were traced manually in plate pixels, skipping leader lines, centered and normalized by covariance, sampled at 16 support directions and averaged per group. The original images are not packaged.
+
+These are coarse planar segmentation samples of two adults. There are no individual head masks, longitudinal labels, diffusion tensors, or population-specific measurements here. Head orientation offsets and transfer gains are procedural. Cuff templates retain the P10.16 geometry. The external targets are synthetic MakeHuman poses, not these MRI subjects.
+
+## Source reading and independent implementation
+
+- [ArtiSynth BlemkerMuscle](https://github.com/artisynth/artisynth_core/blob/ea3f5fd937ca59d6780d62f79c9972a66839e4dd/src/artisynth/core/materials/BlemkerMuscle.java#L525-L538) computes active force with a central quadratic and two shoulders, zero outside its operating range. Here each of 176 material lines carries a reference length across poses. A prescribed drive times the length response changes the axial and transverse targets with anchored ends. The maximum intended shortening is 8.5 percent. No stress tensor, motor unit model or EMG calibration is inferred.
+- [BioMesh fiber grid](https://github.com/opendihu/biomesh/blob/e43c27b3d46783bd80614cd850443b4ba76d6d2b/src/biomesh_fiber_grid.tpp#L12-L60) intersects a seed plane with a field, seeds a section and extends fibers along the field. The current material lines instead use the fixed correspondence of 25 rings. Measure their length before imposing active strain.
+- [IPC barrier](https://github.com/ipc-sim/ipc-toolkit/blob/084f918b04bf48ae4e4980ccb8213e8bd76a2394/src/ipc/barrier/barrier.cpp) and [Tight Inclusion CCD adapter](https://github.com/ipc-sim/ipc-toolkit/blob/084f918b04bf48ae4e4980ccb8213e8bd76a2394/src/ipc/ccd/tight_inclusion_ccd.cpp) separate contact energy and safe step computation. The local implementation bisects entering roots of the point-face signed-volume cubic between the last solution and the next predictor. Swept boxes prune candidates. Earliest hits contribute a bounded normal correction. The normalized log-barrier gradient is capped, with a separate recovery rule for initial overlap. Edge-edge, persistent coplanarity, fixed end rings and a global feasible line search are excluded. No intersection-free guarantee. Crossings count predicted events before solving, not residual penetration.
+- The seven arm sheets have their own vertices, bounded slip from the previous frame and normal offset. The underlying surface carries their topology. No independent membrane stress solve. A local smooth correction of the skin and fat under the elevated shaft contributes to the axillary result. It is an artistic adjustment.
+
+## Diagnostics
+
+Use active.csv for both versions' arm and cuff vertex counts deeper than 0.1 mm. spacing.csv samples the nearest ring vertex pairs at matching nominal shaft fractions for eight adjacent pairs at 12 motion peaks. It is unsigned and does not measure empty tissue volume. axilla.csv samples the visible lower border in the front elevation crop. Its vertical discrepancy includes registration error. The movie displays arm and cuff surfaces with penetrated vertices. The separate return RMS plot measures the deltoid only. See the cross sections and skin panels for these changes.
+

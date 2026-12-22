@@ -1,0 +1,32 @@
+# Cut-on sleeves. Leave the first 80 mm of each side open.
+pattern 1
+step 20
+fabric cotton
+panel front 800 620 0 820 140 front
+panel back 800 620 0 820 -140 back
+taper front 400
+taper back 400
+cut front 0 0 140 400
+cut front 660 0 140 400
+cut back 0 0 140 400
+cut back 660 0 140 400
+cut front 300 540 200 80
+cut back 300 600 200 20
+path leftF front 140 0 140 400 0 400
+path leftB back 0 400 140 400 140 0
+path rightF front 660 0 660 400 800 400
+path rightB back 800 400 660 400 660 0
+slice fl leftF 80 540
+slice bl leftB 0 460
+slice fr rightF 80 540
+slice br rightB 0 460
+edge shoulderFL front 0 620 300 620
+edge shoulderBL back 0 620 300 620
+edge shoulderFR front 500 620 800 620
+edge shoulderBR back 500 620 800 620
+sew shoulderFL shoulderBL
+sew shoulderFR shoulderBR
+sew fl bl auto
+sew fr br auto
+pin shoulderFL
+pin shoulderFR

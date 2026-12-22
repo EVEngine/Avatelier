@@ -1,0 +1,23 @@
+pattern 1
+step 20
+fit 6
+fabric cotton
+let waist_y = round(body.lumbar_y)
+let length = snap(body.height*0.32)
+let ratio = body.waist/body.hip
+let blend0 = min(1,max(0,(ratio-0.742707794)/0.073594909))
+let blend1 = min(1,max(0,(ratio-0.816302703)/0.026825718))
+let blend2 = min(1,max(0,(ratio-0.843128422)/0.029755294))
+let frontEase = round(16 +4*blend0 -8*blend1 +8*blend2)
+let backEase = round(12 +4*blend0)
+let sweepEase = round(16 +6*blend0 +6*blend1 -6*blend2)
+let reserve = 0.107292206 -0.107292206*blend0 +0.006871578*blend1 -0.006871578*blend2
+let girth = body.waist + body.hip*max(0,reserve)
+let rx = round(girth*0.205)
+let rz = round(girth*0.172)
+# name, pleats, drop, waist height, inner radii, depth, flare %, crease N mm/rad
+weave 380 145 92
+waistband 40
+elastic 120 35
+ease frontEase backEase sweepEase
+pleated_skirt skirt 24 length waist_y rx rz 18 165 8

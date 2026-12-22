@@ -72,7 +72,7 @@ add_custom_target(check_modules
 
 # Compile the adapter against the pinned engine headers. Final native host
 # linkage is separate from the standalone numerical example.
-add_library(avatelier_evmesh OBJECT src/evmesh.cpp src/evskeleton.cpp)
+add_library(avatelier_evmesh OBJECT src/engine/evmesh.cpp src/engine/evskeleton.cpp)
 add_dependencies(avatelier_evmesh avatelier_engine-configure)
 target_include_directories(avatelier_evmesh PRIVATE
     "${engine}/src/engine" "${engine}/src/modules" "${engine}/third-party/glm")

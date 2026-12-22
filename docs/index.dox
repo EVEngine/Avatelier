@@ -7,11 +7,13 @@ The current prototype generates a fitting mannequin and solves one measurement a
 
 @section chinese 中文
 - @ref user_zh
+- @ref garment_guide
 - @ref anatomy_zh
 - @ref dev_zh
 
 @section english English
 - @ref user_en
+- @ref garment_guide
 - @ref anatomy_en
 - @ref dev_en
 

@@ -1,4 +1,4 @@
-foreach(page index user_zh user_en dev_zh dev_en anatomy_zh anatomy_en namespaceavatelier)
+foreach(page index garment_guide user_zh user_en dev_zh dev_en anatomy_zh anatomy_en namespaceavatelier)
     if(NOT EXISTS "html/${page}.html")
         message(FATAL_ERROR "Missing page: ${page}")
     endif()
