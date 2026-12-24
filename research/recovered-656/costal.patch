@@ -1,0 +1,136 @@
+--- a/src/body/display_bones.cpp
++++ b/src/body/display_bones.cpp
+@@ -1,4 +1,5 @@
+-#include "avatelier/body/geometry.hpp"
++#include "display_bones.hpp"
++#include "axilla.hpp"
+ #include "reference_tables.hpp"
+ #include "proportions.hpp"
+ #include <algorithm>
+@@ -248,4 +249,51 @@
+             result.push_back(std::move(p));
+     return result;
+ }
++
++void detail::fit_costal_origins(std::vector<AnatomyPart> &contact, std::vector<AnatomyPart> &display, double scale)
++{
++    // The coarse rib and the displayed lateral wall can differ by over
++    // 10 mm. Transfer the costal attachment and fade its displacement
++    // along the slip, keeping each cross section together.
++    for (auto &m : display)
++    {
++        constexpr std::string_view prefix = "serratus_anterior_";
++        if (!m.name.starts_with(prefix))
++            continue;
++        auto name = m.name.substr(prefix.size());
++        auto rib = std::find_if(display.begin(), display.end(), [&](const auto &b) { return b.name == name; });
++        if (rib == display.end())
++            continue;
++        int sign = name.ends_with(".L") ? 1 : -1;
++        auto start = point(m, 0, sign);
++        auto axis = point(m, m.xyz.size() - 3, sign) - start;
++        auto dot = [](P a, P b) { return a.x*b.x + a.y*b.y + a.z*b.z; };
++        auto hint = start + P{15 * scale, 0, 0};
++        double best = 1e30;
++        P delta{};
++        for (size_t i = 0; i < rib->xyz.size(); i += 3)
++        {
++            auto q = point(*rib, i, sign);
++            auto d = q - hint;
++            if (dot(d, d) < best)
++            {
++                best = dot(d, d);
++                delta = q - start;
++            }
++        }
++        for (size_t i = 0; i < m.xyz.size(); i += 3)
++        {
++            auto q = point(m, i, sign);
++            double t = std::clamp(dot(q - start, axis) / dot(axis, axis) * 2, 0., 1.);
++            q = q + delta * (1 - t*t*(3 - 2*t));
++            m.xyz[i] = float(sign * q.x * .001);
++            m.xyz[i+1] = float(q.y * .001);
++            m.xyz[i+2] = float(q.z * .001);
++        }
++        detail::ContactSurface(*rib, 0).separate(m, .0006 * scale, sign);
++        for (auto &proxy : contact)
++            if (proxy.name == m.name)
++                proxy.xyz = m.xyz;
++    }
++}
+ } // namespace avatelier
+--- a/src/pose/motion.cpp
++++ b/src/pose/motion.cpp
+@@ -1,3 +1,4 @@
++#include "../body/display_bones.hpp"
+ #include "avatelier/pose/motion.hpp"
+ #include "avatelier/body/tissue_field.hpp"
+ #include "foot_frame.hpp"
+@@ -1504,12 +1505,14 @@
+         }
+     }
+     double scale;
+-    explicit Data(BodyRecipe r)
++    Data(BodyRecipe r, CostalOrigin costal)
+         : recipe(r), contact(anatomy_geometry(r)), display(display_anatomy_geometry(r)),
+           scale(r.dimensions.height_mm / 1750.)
+     {
+         r.finger_joints = r.toe_joints = true;
+         rig = evaluate_body(r).skeleton;
++        if (costal == CostalOrigin::Display)
++            detail::fit_costal_origins(contact, display, scale);
+         for (S a : {"x", "y", "z"})
+             limits["root." + a] = {-1e5, 1e5};
+         for (S a : {"pitch", "roll", "yaw"})
+@@ -1638,7 +1641,10 @@
+     }
+     MotionResult fk(const Channels &, std::map<std::pair<S, double>, ShoulderPose> &, bool preview = false) const;
+ };
+-MotionRig::MotionRig(const BodyRecipe &r) : data(std::make_shared<Data>(r))
++MotionRig::MotionRig(const BodyRecipe &r) : MotionRig(r, CostalOrigin::Proxy)
++{
++}
++MotionRig::MotionRig(const BodyRecipe &r, CostalOrigin costal) : data(std::make_shared<Data>(r, costal))
+ {
+ }
+ const std::map<S, MotionAxis> &MotionRig::axes() const
+--- a/include/avatelier/pose/motion.hpp
++++ b/include/avatelier/pose/motion.hpp
+@@ -99,7 +99,11 @@
+     /// Prepare a reusable bind skeleton and motion constraints for the supplied recipe. Keep downstream
+     /// skin and anatomy consistent with that recipe.
+     /// @param recipe Body proportions and anatomy defining the rig.
++    enum class CostalOrigin { Proxy, Display };
+     explicit MotionRig(const BodyRecipe &recipe);
++    /// Experimental display-rib attachment for serratus. Changes the bind
++    /// mesh, so use this same rig for both reference volumes and replay.
++    MotionRig(const BodyRecipe &recipe, CostalOrigin costal);
+     /// Borrow the channel ranges supported by this rig. Use these names when setting pose values or
+     /// selecting free axes.
+     /// @return Borrowed per-channel limits for this rig.
+--- a/tests/drivers/motion.cpp
++++ b/tests/drivers/motion.cpp
+@@ -6,7 +6,13 @@
+ int main(int argc, char **argv)
+ try
+ {
+-    MotionRig rig({});
++    const bool costal = argc > 1 && std::string(argv[1]) == "--costal-fit";
++    if (costal)
++    {
++        --argc;
++        ++argv;
++    }
++    MotionRig rig({}, costal ? MotionRig::CostalOrigin::Display : MotionRig::CostalOrigin::Proxy);
+     MotionRequest r;
+     bool display = true, anatomy = false;
+     for (int i = 1; i < argc; i++)
+--- /dev/null
++++ b/src/body/display_bones.hpp
+@@ -0,0 +1,6 @@
++#pragma once
++#include "avatelier/body/geometry.hpp"
++namespace avatelier::detail
++{
++void fit_costal_origins(std::vector<AnatomyPart> &contact, std::vector<AnatomyPart> &display, double scale);
++}
