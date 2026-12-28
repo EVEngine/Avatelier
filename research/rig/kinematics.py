@@ -233,7 +233,14 @@ def skeleton(joints, pose, trans, *, legacy=False):
             rot, sc = girdle_rotation(arm, elevation, sign)
             # Retain the deviation of the source collar from the nominal
             # sweep (including shrug) without adding elevation twice.
-            residual = cl @ R.from_euler('z', (sign*(.45-.15*elevation))[:,None]).as_matrix()
+            # The unsigned elevation folds adduction onto abduction. Blend
+            # 40% toward signed lift below shoulder height. This template
+            # weight keeps the blade close to the ribs through 0-30 deg adduction.
+            inward = np.maximum(-arm[:,0,0], 0)
+            fraction = inward / np.maximum(np.hypot(arm[:,0,0], arm[:,2,0]), 1e-8)
+            low = np.clip((np.pi/2-elevation)/(np.pi/3), 0, 1)
+            lift = elevation*(1-.8*fraction**2*low**2*(3-2*low))
+            residual = cl @ R.from_euler("z", (sign*(.45-.15*lift))[:,None]).as_matrix()
             collar = f['clavicle'+tag] = pivot(chest, joints['clavicle'+tag], residual @ sc)
             m = f['scapula'+tag] = pivot(collar, ac,
                 collar[:,:3,:3].transpose(0,2,1) @ chest[:,:3,:3] @ rot)

@@ -99,6 +99,8 @@ def audit(j, parts, writer, plane, elevation=None):
             rib_gap = distance(check.blade,thorax)[0]
             if rib_gap <= 0 or intersects(check.blade,thorax):
                 raise AssertionError(('rib', plane,elevation,side,angle,rib_gap))
+            if plane == "adduction" and rib_gap < 1.0:
+                raise AssertionError(("adduction rib clearance",side,angle,rib_gap))
             def pairs(s):
                 return [(s.arm,s.blade),(s.arm,s.collar),(s.blade,s.collar)]
             hits = [int(intersects(a,b)) for a,b in pairs(before)]
