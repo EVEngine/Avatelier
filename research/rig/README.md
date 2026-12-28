@@ -55,3 +55,11 @@ python -B research/rig/surface.py
 [肩部近景](surface.png) 和 [双侧测量](surface.csv) 是独立的显示骨配准实验。外展 0–180° 每 5° 采样一次。取绑定时距肩中心 60 mm 以内的肱骨顶点，计算到整块肩胛骨三角面的最小有符号距离。负值表示采样点位于表面内侧。该数字可能反映肩峰等处的接触，无法代替关节盂软骨间距，也不能排除采样点之间的相交。
 
 候选骨模绕绑定肘部的 Z 轴旋转一度，左右方向相反，保持骨长和肘中心。角度来自本模型的探索性试验。双侧每个角度最小距离的绝对值均值由 3.68 降至 1.17 mm，但 180° 由 +1.17 变成 −3.15 mm。没有把这个试验改动应用到默认骨架或组织采样中。模型来源同上。
+
+## 实测肩胛运动对照
+
+[右肩前举重放](reference-blade.png) · [误差曲线](reference.png) · [逐角度数据](reference.csv)
+
+在前述环境下运行 `python research/rig/reference.py`。另需 curl、Matplotlib 与 Noto Sans CJK。首次下载 189 个 CSV 到 build/study，按已归档脚本中的 SHA-256 校验。数据来自 [SPARTACUS](https://doi.org/10.1016/j.jbiomech.2025.112642) 固定版本，分别为 [Ludewig 等 #11](https://github.com/Spartacus-shoulder-kinematics-dataset/shoulder-kinematics/tree/ec0677cf0b8b7522dd64e44f6e20a0127e412544/spartacus/data/%2311_Ludewig_et_al) 和 [Henninger 等 #6a_PA](https://github.com/Spartacus-shoulder-kinematics-dataset/shoulder-kinematics/tree/ec0677cf0b8b7522dd64e44f6e20a0127e412544/spartacus/data/%236_Henninger_et_al/6a_PA)。
+
+采用右侧肩胛相对胸廓的三维姿态，按归档坐标约定把 ISB YXZ 映射到模型 YZ(-X)。在 30° 对齐，比较 R(t)R(30°)⁻¹ 的最短角差。Ludewig 由均值欧拉角重建，Henninger 为个体相对旋转向量的算术平均。三个平面分别有 20、18、20 条记录覆盖全部范围（侧举、前举、肩胛平面）。阴影为个体误差 10–90 百分位。图中只把 Ludewig 转动施加于相同显示骨，使用模型的肩锁点轨迹，没有实测平移，不用于判断肋骨接触。输入为合成动作，肩胛平面取前偏 35°。当前接触步骤不改变肩胛朝向。对照不能证明绝对解剖角度、个体差异或 120° 以上的误差。
