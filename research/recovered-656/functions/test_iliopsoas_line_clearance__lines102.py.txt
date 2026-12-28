@@ -1,0 +1,20 @@
+def test_iliopsoas_line_clearance(self):
+    # Sweep pure flexion, including hip extension at push-off. Check
+    # interior samples of each span against the displayed triangles.
+    pose = np.zeros((32, 22, 3))
+    pose[:, 1, 0] = np.deg2rad(np.arange(30, -126, -5))
+    frames, _ = skeleton(self.j, pose, np.zeros((len(pose), 3)))
+    for name, owner, vertices, faces, _ in self.rig[1]:
+        if name not in ('hip_bone.L', 'femur.L'):
+            continue
+        bone = frames[owner]
+        for idx, a, b, x, y, _, _ in self.net.routed_lines(self.j):
+            if self.net.names[idx] not in ('psoas_major.L', 'iliacus.L'):
+                continue
+            def local(frame, point):
+                world = frames[frame][:, :3, :3] @ point + frames[frame][:, :3, 3]
+                return np.einsum('nji,nj->ni', bone[:, :3, :3], world-bone[:, :3, 3])
+            points = np.linspace(local(a, x), local(b, y), 22)[1:-1]
+            self.assertEqual(inside_count(points.reshape(-1, 3), vertices[faces]), 0,
+                             (name, self.net.names[idx], a, b))
+

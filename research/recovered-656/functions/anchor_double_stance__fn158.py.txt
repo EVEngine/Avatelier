@@ -1,0 +1,22 @@
+def anchor_double_stance(height, velocity, root, fps):
+    """Cancel shared horizontal drift during uninterrupted two-foot support."""
+    from scipy.ndimage import gaussian_filter1d
+
+    # Avoid pinning steps, turns with a sliding foot or short transitions.
+    if len(root) < .5*fps or height.max() > .01:
+        return root
+    horizontal = velocity[:, :, [0, 2]]
+    if np.linalg.norm(horizontal, axis=2).max() > .15:
+        return root
+    # Integrate material velocities, not the travelling pressure centre.
+    # A common shift leaves stance width, joint angles and clearance intact.
+    drift = np.vstack((np.zeros(2), horizontal.mean(axis=1).cumsum(axis=0)/fps))
+    drift = gaussian_filter1d(drift, .025*fps, axis=0, mode='nearest')
+    drift -= drift.mean(axis=0)
+    if np.linalg.norm(drift, axis=1).max() > .045:
+        return root
+    anchored = root.copy()
+    anchored[:, [0, 2]] -= drift
+    return anchored
+
+

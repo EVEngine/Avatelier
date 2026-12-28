@@ -1,0 +1,29 @@
+def _lateral_thigh_contact(parts, frames, index):
+    """Keep the posterior vastus surface clear of the gluteal insertion."""
+    muscles = {key: (v, t) for key, v, t, _ in parts}
+    for side in ('.L', '.R'):
+        if 'gluteus'+side not in muscles or 'vastus_lateralis'+side not in muscles:
+            continue
+        glute, _ = muscles['gluteus'+side]
+        thigh, faces = muscles['vastus_lateralis'+side]
+        if len(glute) != 146 or len(thigh) != 146:
+            continue
+        rings = thigh[1:-1].reshape(6, 24, 3)
+        # Posterior tangent plane through the proximal two ring supports.
+        basis = frames['hip'+side][index, :3, :3]
+        local = (rings[:2] - glute[-1]) @ basis
+        y = local[:, :, 1].mean(axis=1)
+        if y[0] - y[1] < 1e-6:
+            continue
+        slope = np.diff(local[:, :, 2].min(axis=1))[0]/(y[1]-y[0])
+        normal = basis[:, 2] - slope*basis[:, 1]
+        support = ((rings[:2] - glute[-1]) @ normal).min()
+        tip = ((glute[-25:] - glute[-1]) @ normal).max()
+        gap = .01*(y[0]-y[1])
+        shift = max(0., tip + gap - support)
+        if shift:
+            volume = abs(_volume6(thigh, faces))/6
+            rings[:2] += shift*basis[:, 2]
+            thigh[:] = _restore(thigh, faces, 0, volume)
+
+

@@ -1,0 +1,17 @@
+def align_sheet(vertices, columns, volume, faces):
+    s=vertices.reshape(2,-1,columns,3)
+    mid=s.mean(axis=0)
+    normal=np.cross(np.gradient(mid,axis=0),np.gradient(mid,axis=1))
+    normal/=np.maximum(np.linalg.norm(normal,axis=-1,keepdims=True),1e-10)
+    delta=(s[0]-s[1])*.5
+    normal*=np.sign(np.sum(normal*delta))
+    change=(normal*np.linalg.norm(delta,axis=-1,keepdims=True)-delta)
+    change[[0,-1]]=0
+    change[:,[0,-1]]=0
+    for level in [.25,.5,.75,1.]:
+        out=vertices.copy()
+        mesh=out.reshape(s.shape)
+        mesh[0]+=level*change
+        mesh[1]-=level*change
+        d=np.sum(np.cross(np.diff(mesh,axis=1)[:,:,:-1],np.diff(mesh,axis=2)[:,:-1])*(mesh[0]-mesh[1])[:-1,:-1],axis=-1)
+        print(level,min((d>0).sum(),(d<0).sum()),round(abs(_volume6(out,faces))/6/volume,3))

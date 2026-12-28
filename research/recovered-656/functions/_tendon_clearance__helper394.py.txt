@@ -1,0 +1,12 @@
+def _tendon_clearance(sheet, short, chest, sign, engagement):
+    rings = short[1:-1].reshape(-1, 24, 3).mean(1)
+    axis = rings[2]-rings[1]
+    mid = sheet.mean(0)
+    sample = .7*mid[-2,12]+.3*mid[-1,12]
+    gap = sample-rings[1]
+    gap -= (gap @ axis)/max(axis @ axis, 1e-12)*axis
+    load = np.clip((.010-np.linalg.norm(gap))/.007, 0., 1.)
+    turn = np.clip(((mid[-2,16]-mid[-1,16]) @ chest[:,2]-.020)/.012, 0., 1.)
+    pressure = engagement*load**2*(3.-2.*load)*turn**2*(3.-2.*turn)
+    weight = np.clip((np.arange(25)-6)/7., 0., 1.)
+    sheet[:,-2] -= pressure*weight[:,None]*(.012*sign*chest[:,0]+.016*chest[:,2])

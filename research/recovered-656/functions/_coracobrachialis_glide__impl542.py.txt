@@ -1,0 +1,58 @@
+def _coracobrachialis_glide(lookup, side, volumes, arm, chest):
+    """Share the axillary corridor with the pectoral fan during elevation."""
+    from scipy.spatial import cKDTree
+
+    def ramp(value):
+        u = np.clip(value, 0., 1.)
+        return u*u*(3.-2.*u)
+
+    elevation = ramp((.57-arm[:, 1]@chest[:, 1])/.19)
+    item = lookup.get('coracobrachialis'+side)
+    if elevation <= 0. or item is None:
+        return
+    name, vertices, faces, _ = item
+    chord = vertices[-1]-vertices[0]
+    span = np.linalg.norm(chord)
+    if span < 1e-8:
+        return
+    axis = chord/span
+    # Project the posterior humeral direction into the section plane.
+    direction = axis*(axis@arm[:, 2])-arm[:, 2]
+    norm = np.linalg.norm(direction)
+    if norm < 1e-8:
+        return
+    direction /= norm
+    rings = vertices[1:-1].reshape(-1, 24, 3)
+    centres = rings.mean(1)
+    radius = np.linalg.norm(rings-centres[:, None], axis=2).mean(1)
+    t = np.clip((centres-vertices[0])@axis/span, 0., 1.)
+    profile = np.sin(np.pi*t)
+    weights = profile**2
+    weights /= max(weights.sum(), 1e-12)
+
+    def proximity(prefix):
+        samples = []
+        for key, v, tri, _ in lookup.values():
+            if key.endswith(side) and key.startswith(prefix):
+                samples.extend((v, v[tri].mean(1)))
+        if not samples:
+            return 0.
+        distance = cKDTree(np.vstack(samples)).query(centres)[0]
+        return weights @ np.exp(-.5*(distance/(radius+.010))**2)
+
+    # Integrate the load over the belly. A single nearest vertex can change
+    # discontinuously as the arm rolls past the edge of a sheet.
+    pec = proximity(('pectoralis_sternal', 'pectoralis_costal'))
+    load = elevation*ramp((pec-.24)/.46)*ramp((proximity('deltoid_anterior')-.22)/.72)
+    load *= ramp((.96-proximity('biceps_'))/.23)
+    if load <= 0.:
+        return
+    angle = .07+.11*ramp((proximity('latissimus_')-.83)/.14)
+    lateral = np.cross(axis, direction)*(-1. if side == '.L' else 1.)
+    direction = direction*np.cos(angle)+lateral*np.sin(angle)
+    # Leave the coracoid tangentially, keeping both attachment poles fixed.
+    profile *= 1.-np.maximum(1.-2.*t, 0.)**3
+    rings += profile[:, None, None]*(.205*span*load)*direction
+    vertices[:] = _restore(vertices, faces, 0, volumes[name])
+
+

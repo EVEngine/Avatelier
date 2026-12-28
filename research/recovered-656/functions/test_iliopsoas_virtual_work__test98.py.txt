@@ -1,0 +1,15 @@
+def test_iliopsoas_virtual_work(self):
+    h = 1e-5
+    angles = np.deg2rad([20., 0., -45., -90.])
+    pose = np.zeros((3*len(angles), 22, 3))
+    pose[:, 1:3, 0] = (angles[:, None] + [-h, 0., h]).reshape(-1, 1)
+    strain, joint, muscle, arms = self.net.paths(self.j, pose, np.zeros((len(pose), 3)), None)
+    for side, hip in [('L', 1), ('R', 2)]:
+        for base in ('iliacus', 'psoas_major'):
+            idx = self.net.names.index(base + '.' + side)
+            derivative = (strain[2::3,idx]-strain[::3,idx])*self.net.length[idx]/(2*h)
+            arm = arms[1::3, (joint == hip) & (muscle == idx), 0].sum(axis=1)
+            np.testing.assert_allclose(arm, -derivative, atol=1e-8)
+            self.assertTrue(np.all(arm < -.01))
+            self.assertAlmostEqual(strain[4, idx], 0., places=8)
+

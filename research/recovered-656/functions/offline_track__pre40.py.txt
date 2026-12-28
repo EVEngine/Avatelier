@@ -1,0 +1,15 @@
+def offline_track(pose, fps):
+    """Centre the servo lag on overspeed joints for offline playback."""
+    forward = track(pose, fps)
+    limit = np.rad2deg(24./fps)
+    fast = errors_deg(pose[:-1], pose[1:]).max(0) > limit
+    if not fast.any():
+        return forward
+    reverse = track(pose[::-1, fast], fps)[::-1]
+    a = R.from_rotvec(forward[:,fast].reshape(-1,3))
+    b = R.from_rotvec(reverse.reshape(-1,3))
+    mid = (a*R.from_rotvec(.5*(a.inv()*b).as_rotvec())).as_rotvec().reshape(reverse.shape)
+    peak = errors_deg(mid[:-1], mid[1:]).max(0)
+    print('peak',peak,limit)
+    forward[:,fast] = mid
+    return forward

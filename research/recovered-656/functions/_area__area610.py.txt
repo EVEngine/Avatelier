@@ -1,0 +1,9 @@
+def _area(rings):
+    return .5*np.linalg.norm(np.cross(rings,np.roll(rings,-1,axis=1)).sum(1),axis=-1)
+
+def _preserve_area(rings, shape):
+    # A common scale in the deformed plane keeps orientation and aspect ratio.
+    offsets=rings-rings.mean(1,keepdims=True)
+    moved=offsets+basis[:,1:]@shape
+    moved*=np.sqrt(_area(offsets)/np.maximum(_area(moved),1e-12))[:,None,None]
+    return moved

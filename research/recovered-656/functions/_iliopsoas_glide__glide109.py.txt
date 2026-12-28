@@ -1,0 +1,33 @@
+def _iliopsoas_glide(parts, frames, index):
+    """Separate the two hip flexor bellies after activation and wrapping."""
+    lookup = {name: (v, t) for name, v, t, _ in parts}
+    if not all(base + side in lookup for base in ('iliacus', 'psoas_major') for side in ('.L', '.R')):
+        return
+    pelvis = frames['pelvis'][index]
+    # Scale the interface with the distance between pelvic origins.
+    span = np.linalg.norm(lookup['iliacus.L'][0][0] - lookup['iliacus.R'][0][0])
+    for side, lateral in (('.L', pelvis[:3, 0]), ('.R', -pelvis[:3, 0])):
+        origin = lookup['iliacus' + side][0][0]
+        plane = origin @ lateral - .1761*span
+        # Permit tangential sliding. Reduce lateral displacement near the
+        # fixed iliac crest and where the two tendons converge distally.
+        for base, sign, slope, mobility in (
+            ('iliacus', 1., .20, [0., .4, 1., 1., .9, .15]),
+            ('psoas_major', -1., .25, [1., 1., 1., 1., 1., .4]),
+        ):
+            v, faces = lookup[base + side]
+            if len(v) != 2 + 24*len(mobility):
+                continue
+            volume = abs(_volume6(v, faces))/6
+            rings = v[1:-1].reshape(-1, 24, 3)
+            direction = sign*lateral + slope*pelvis[:3, 2]
+            # Recheck after volume recovery, which can expand a section.
+            for _ in range(3):
+                clearance = sign*(rings @ lateral - plane)
+                step = np.maximum(0., .0021*span - clearance.min(axis=1))*mobility
+                if not step.any():
+                    break
+                rings += step[:, None, None]*direction
+                v[:] = _restore(v, faces, 0, volume)
+
+

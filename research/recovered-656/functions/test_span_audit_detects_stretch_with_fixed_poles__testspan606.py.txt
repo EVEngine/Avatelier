@@ -1,0 +1,13 @@
+
+def test_span_audit_detects_stretch_with_fixed_poles(self):
+    from tools.body.shoulder_contact import MOVING, span_metrics
+
+    v, f = loft()
+    base = {k+'.R': (v, f) for k in MOVING}
+    key = 'deltoid_anterior'
+    moved = v.copy()
+    moved[1:25, 1] -= .002
+    metrics = span_metrics({**base, key+'.R': (moved, f)}, base, '.R')
+    self.assertAlmostEqual(metrics[key+'_origin_span_delta_mm'], 2.)
+    self.assertAlmostEqual(metrics[key+'_insertion_span_delta_mm'], 0.)
+    self.assertAlmostEqual(metrics[key+'_max_inner_span_change_mm'], 2.)

@@ -1,0 +1,39 @@
+def source_legs(joints, filtered, pose, trans):
+    """OpenSim femur, tibia and talus origins in Y-up axes relative to initial pelvis."""
+    origins = np.empty((len(pose), 3, 2, 3))
+    pelvis = R.from_rotvec(pose[:, 0])
+    for k, side in enumerate(('_l', '_r')):
+        def offset(name, index=0):
+            frame = joints[name+side].findall('frames/*')[index]
+            return BASIS @ np.fromstring(frame.findtext('translation'), sep=' ')
+
+        hip = trans + pelvis.apply(offset('hip'))
+        femur = pelvis * R.from_rotvec(pose[:, 1+k])
+        tibia = femur * R.from_rotvec(pose[:, 4+k])
+        knee = joints['walker_knee'+side]
+        orientation = knee.findtext('frames/*/orientation')
+        axis_frame = R.from_euler('XYZ', np.fromstring(orientation, sep=' '))
+        shift = np.zeros_like(trans)
+        for axis in knee.findall('SpatialTransform/*')[3:]:
+            angle = np.radians(filtered[axis.findtext('coordinates').strip()])
+            coefficients = np.fromstring(axis.findtext('.//coefficients'), sep=' ')
+            value = float(axis.findtext('.//scale')) * np.polyval(coefficients, angle)
+            shift += value[:, None]*np.fromstring(axis.findtext('axis'), sep=' ')
+        centre = hip + femur.apply(offset('walker_knee') + axis_frame.apply(shift) @ BASIS.T)
+        shin = centre - tibia.apply(offset('walker_knee', 1))
+        ankle = shin + tibia.apply(offset('ankle'))
+        origins[:, :, k] = np.stack((hip, shin, ankle), axis=1)
+    return origins
+
+
+def transfer_root(pose, legs, bind_joints):
+    """Preserve bilateral ankle midpoint displacement across different leg lengths."""
+    if __package__:
+        from .full_body import skeleton
+    else:
+        from full_body import skeleton
+    _, points = skeleton(bind_joints, pose, np.zeros((len(pose), 3)))
+    root = legs[:, 2].mean(axis=1) - points[:, 7:9].mean(axis=1)
+    return root - root[0]
+
+

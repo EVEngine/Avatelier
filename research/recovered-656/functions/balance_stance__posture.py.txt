@@ -1,0 +1,40 @@
+def balance_stance(joints, pose, fps, trans, payload):
+    """Offline ankle strategy for forward-facing, double-planted exercises."""
+    from scipy.linalg import solve_banded
+    solved, root = pose.copy(), trans.copy()
+    f, xyz = skeleton(joints, pose, trans)
+    anchors = xyz[0, 7:9]
+    targets = [R.from_matrix(f[key][0, :3, :3]) for key in ('ankle.L','ankle.R')]
+    total = np.zeros(len(pose))
+    for iteration in range(6):
+        # Rotate the leg chain about the ankle midpoint, then preserve the
+        # planted foot orientation by expressing it in the new shin frame.
+        for i in range(2):
+            shin = R.from_matrix(f[BODY[4+i]][:, :3, :3])
+            solved[:, 7+i] = (shin.inv()*targets[i]).as_rotvec()
+        root += (anchors-xyz[:, 7:9]).mean(axis=1)
+        _, _, d = loads(joints, solved, fps, root, True, payload=payload)
+        z = d['required_z_m']-anchors[:,2].mean()
+        error = np.clip(z, HEEL+.004, TOE-.004)-z
+        if iteration == 5 or np.max(np.abs(error)) < .0001:
+            break
+        # Linear inverted pendulum preview: zmp = z - h/g * z''.
+        # Neumann endpoint conditions avoid abrupt start and stop motions.
+        height = np.maximum(.35, d['com_y_m']-anchors[:,1].mean())
+        c = d['com_y_m']*fps**2/9.81
+        band = np.zeros((3, len(c)))
+        band[0,1:], band[2,:-1] = -c[:-1], -c[1:]
+        band[1] = 1+2*c
+        band[1,[0,-1]] -= c[[0,-1]]
+        step = solve_banded((1,1), band, .8*error)/height
+        correction = np.clip(total+step, -.14, .14)-total
+        total += correction
+        tilt = R.from_euler('x', correction[:, None])
+        solved[:, 0] = (tilt*R.from_rotvec(solved[:, 0])).as_rotvec()
+        f, xyz = skeleton(joints, solved, root)
+    drift = np.linalg.norm(xyz[:, 7:9]-xyz[:, 7:9].mean(axis=1,keepdims=True)
+                           - (anchors-anchors.mean(axis=0)), axis=2)
+    return solved, root, {'ankle_drift_mm': 1000*drift.max(axis=1),
+                          'balance_pitch_deg': np.degrees(total)}
+
+

@@ -1,0 +1,26 @@
+def flight_transition(target, floor_y, phase, fps):
+    """Smooth takeoff and landing, respecting the actual foot envelope."""
+    # Fit the requested trajectory, penalizing acceleration only near
+    # transitions. The interior of a long flight retains its ballistic arc.
+    n = len(phase)
+    transition = gaussian_filter1d(np.abs(np.diff(phase, prepend=phase[0])),
+                                   .038*fps, mode='constant')*fps
+    blend = np.minimum(transition/3., 1.)
+    accel = fps**2*diags([1., -2., 1.], [0, 1, 2], shape=(n-2, n))
+    cost = accel.T@diags(blend[1:-1]*.030**4)@accel
+    result = spsolve((eye(n)+cost).tocsc(), target)
+    below = result[:, 1] < floor_y
+    for _ in range(12):
+        if not below.any():
+            break
+        barrier = 1e4*below
+        result[:, 1] = spsolve((diags(1.+barrier)+cost).tocsc(),
+                               target[:, 1]+barrier*floor_y)
+        updated = result[:, 1] < floor_y
+        if np.array_equal(updated, below):
+            break
+        below = updated
+    result[:, 1] = np.maximum(result[:, 1], floor_y)
+    return result
+
+

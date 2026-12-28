@@ -1,0 +1,18 @@
+def test_delayed_clearance_after_mass_apex(self):
+    from tools.body.floor_contact import flight_path
+
+    for fps in (60., 120.):
+        t = np.arange(-int(fps/2), int(fps/2)+1)/fps
+        centre = np.column_stack((t, 1.-4.3*t*t, .2*t))
+        lift = np.maximum(0., 1.-np.abs(t-.09)/.08)
+        height = np.column_stack((.03+.07*lift, np.full_like(t, .20)))
+        phase, _ = flight_path(centre, height, fps)
+        self.assertGreater(phase[np.argmin(abs(t-.09))], .9)
+        np.testing.assert_array_equal(phase[abs(t) > .25], 0.)
+        # A raised swing foot alone is insufficient.
+        height[:, 0] = .03
+        np.testing.assert_array_equal(flight_path(centre, height, fps)[0], 0.)
+        # A step up without a return to stance is not a short hop.
+        height[t > .05, 0] = .1
+        np.testing.assert_array_equal(flight_path(centre, height, fps)[0], 0.)
+

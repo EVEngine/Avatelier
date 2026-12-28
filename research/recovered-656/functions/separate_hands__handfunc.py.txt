@@ -1,0 +1,37 @@
+def separate_hands(joints, parts, pose, trans, blades, fps):
+    """Fill missing wrist motion for forward reaches with uncrossed forearms."""
+    from scipy.spatial import ConvexHull
+    if pose.shape[1] != 22:
+        raise ValueError('hand clearance requires an open-hand body clip')
+    f, x = skeleton(joints, pose, trans, blades)
+    hands = []
+    for k, side in enumerate(('.L', '.R')):
+        vertices = np.vstack([v for _, key, v, *_ in parts if key.endswith(side)
+                              and key.split('.')[0].rstrip('123') in
+                              ('wrist','index','middle','ring','little','thumb')])
+        hull = vertices[ConvexHull(vertices).vertices]-joints['wrist'+side]
+        hands.append(f['wrist'+side][:,:3,:3] @ hull.T)
+    # Bound the medial extremes of both hands after symmetric yaw.
+    def gap(theta):
+        c, s = np.cos(theta)[:,None], np.sin(theta)[:,None]
+        return (x[:,20,0]-x[:,21,0] +
+                sum(((1-2*k)*c*h[:,0]+s*h[:,2]).min(axis=1) for k,h in enumerate(hands)))
+    lo = np.zeros(len(pose))
+    hi = np.full(len(pose), np.radians(24))
+    active = (gap(lo)<.016) & (gap(hi)>gap(lo)) & (x[:,20,0]>x[:,21,0])
+    for _ in range(12):
+        mid = (lo+hi)/2
+        close = gap(mid)<.016
+        lo, hi = np.where(close,mid,lo), np.where(close,hi,mid)
+    yaw = gaussian_filter1d(np.where(active,hi,0.), .04*fps)
+    out = pose.copy()
+    for k, side in enumerate(('.L', '.R')):
+        sign = 1-2*k
+        d = joints['hand'+side]-joints['wrist'+side]
+        align = R.from_euler('z', np.arctan2(-sign*d[1], sign*d[0]))
+        world = R.from_matrix(f['wrist'+side][:,:3,:3])*align.inv()
+        turn = R.from_euler('y', (sign*yaw)[:,None])
+        out[:,20+k] = (R.from_rotvec(pose[:,20+k])*world.inv()*turn*world).as_rotvec()
+    return out, np.degrees(yaw)
+
+

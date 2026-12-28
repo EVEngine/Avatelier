@@ -1,0 +1,25 @@
+def test_inferred_wrench(self):
+    from tools.body.floor_contact import support_reactions
+
+    points = np.zeros((3, 22, 3))
+    points[:, 10, 2] = .2
+    centres = np.zeros((3, 2, 3))
+    centres[:, 0, 2] = .18
+    force = np.zeros_like(points)
+    moment = np.zeros_like(points)
+    force[:, 0] = [[0, 700, 0], [900, 700, 0], [0, -10, 0]]
+    height = np.array([[0., .04], [0., .04], [0., 0.]])
+    diag = {}
+    support_reactions(force, moment, points, centres, height, 60, diag)
+    np.testing.assert_allclose(diag['ankle.R_ground_N'], 0.)
+    np.testing.assert_allclose(force.sum(axis=1), [[0, 0, 0], [340, 0, 0],
+                                                  [0, -10, 0]], atol=1e-8)
+    total = (moment + np.cross(points, force)).sum(axis=1)
+    np.testing.assert_allclose(total[0], [126., 0., 0.])
+    force.fill(0.)
+    force[:, 0, 1] = 700
+    moment.fill(0.)
+    support_reactions(force, moment, points, centres, height+.04, 60, diag)
+    np.testing.assert_allclose(force[:, 1:], 0.)
+    np.testing.assert_allclose(moment, 0.)
+

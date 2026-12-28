@@ -1,0 +1,25 @@
+def test_coracobrachialis_in_turn(self):
+    # CMU turn 280. Check the surrounding surfaces, not just the fan.
+    exe = Path('build/core/avatelier_motion')
+    joints, _, _ = bind(subprocess.check_output([exe, '--bind-bones'], text=True))
+    pose = np.zeros((1, 22, 3))
+    pose[0, [0, 3, 6, 9, 14, 17, 19]] = [
+        [.32433744, 1.41939523, -.17721323], [-.05071486, .13993448, -.01357696],
+        [-.27672598, .04177071, .12719725], [-.00008178, -.00062296, .00056073],
+        [-.00101302, -.00110326, .01128530], [-1.43234206, .46147818, 1.59014108],
+        [1.00933787, .03169589, -.05731736]]
+    frames, _ = skeleton(joints, pose, np.zeros((1, 3)), np.array([[.39237445, .23599993]]))
+    volumes = bind_volumes(exe)
+    items = snapshot(exe, frames, 0, {}, volumes)
+    key = 'coracobrachialis.R'
+    v, t = next((v, t) for name, v, t, _ in items if name == key)
+    self.assertEqual(self_crossings(v[t]), 0)
+    self.assertAlmostEqual(abs(_volume6(v, t))/(6*volumes[key]), 1., places=5)
+    self.assertLess(max_turn_degrees(v), 16.)
+    for group, limit in [('pectoralis_', 5.), ('latissimus_', .5),
+                         ('deltoid_', .5), ('biceps_', .5)]:
+        with self.subTest(group=group):
+            other = np.concatenate([a[f] for k, a, f, _ in items
+                                    if k.startswith(group) and k.endswith('.R')])
+            self.assertLess(sampled_overlap(other, v[t])[0], limit)
+

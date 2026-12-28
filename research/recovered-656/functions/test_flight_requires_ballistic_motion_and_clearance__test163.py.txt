@@ -1,0 +1,45 @@
+def test_flight_requires_ballistic_motion_and_clearance(self):
+    from tools.body.floor_contact import flight_path
+
+    for fps in (60., 120.):
+        t = np.arange(-int(fps/2), int(fps/2)+1)/fps
+        y = np.maximum(.2-4.905*t*t, 0.)
+        centre = np.column_stack((t, 1.+y, .2*t))
+        height = np.column_stack((y, y))
+        phase, target = flight_path(centre, height, fps)
+        middle = np.abs(t) < .1
+        np.testing.assert_allclose(phase[middle], 1.)
+        np.testing.assert_allclose(target[middle], centre[middle], atol=1e-10)
+        np.testing.assert_array_equal(phase[np.abs(t) > .25], 0.)
+        planted = height.copy()
+        planted[:, 1] = 0.
+        np.testing.assert_array_equal(flight_path(centre, planted, fps)[0], 0.)
+        centre[:, 1] = 1.+.03*np.cos(5*t)
+        np.testing.assert_array_equal(flight_path(centre, height, fps)[0], 0.)
+
+@unittest.skipUnless(os.getenv('CMU_BVH') and Path('build/core/avatelier_motion').exists(),
+                     'requires CMU and display rig')
+def test_pirouette_airborne_interval(self):
+    import subprocess
+    from tools.body.full_body import bind, skeleton
+    from tools.body.core_dynamics import solve
+    from tools.body.floor_contact import sole_motion
+
+    with tempfile.TemporaryDirectory() as directory:
+        clip = Path(directory)/'cmu.npz'
+        convert(os.environ['CMU_BVH'], clip)
+        pose, fps, root = load_clip(clip, 'y')
+    exe = Path('build/core/avatelier_motion')
+    joints, parts, _ = bind(subprocess.check_output([exe, '--bind-bones'], text=True))
+    fitted, corrected, diag = solve(joints, pose[:90], fps, root[:90], exe.parent,
+                                     floor_parts=parts)
+    frames, _ = skeleton(joints, fitted, corrected)
+    height, _ = sole_motion(parts, frames, fps)
+    self.assertGreaterEqual(height.min(), -1e-9)
+    self.assertGreater(height[18].min(), .06)
+    self.assertEqual(diag['flight_weight'][18], 1.)
+    self.assertEqual(diag['flight_weight'][55], 0.)
+    reaction = diag['ankle.L_ground_N'] + diag['ankle.R_ground_N']
+    np.testing.assert_array_equal(reaction[12:31], 0.)
+    self.assertGreater(reaction[42:60].max(), 700.)
+

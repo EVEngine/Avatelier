@@ -1,0 +1,30 @@
+def test_loaded_pectoral_sheets(self):
+    # Turn frame 98. Check both sides of the loaded latissimus fan.
+    exe = Path('build/core/avatelier_motion')
+    joints, _, _ = bind(subprocess.check_output([exe, '--bind-bones'], text=True))
+    volumes = bind_volumes(exe)
+    pose = np.zeros((1, 22, 3))
+    pose[0, [0, 3, 6, 9, 14, 17, 19]] = [
+        [.2316617, -.3624893, -.0042928], [-.2486305, .3086124, .0195855],
+        [-.0667931, .0834912, -.0421281], [.000216, .0000945, .0000819],
+        [.0003482, -.0004708, .007218], [-1.8876703, -.5450064, 1.3716602],
+        [1.3197085, .053701, -.1404069]]
+    frames, _ = skeleton(joints, pose, np.zeros((1, 3)), np.array([[.291519, .090608]]))
+    items = snapshot(exe, frames, 0, {}, volumes)
+    fan = []
+    meshes = {}
+    for name, v, t, _ in items:
+        if name.startswith('latissimus_') and name.endswith('.R'):
+            v, t = tissue_view._round_latissimus(v, t, volumes[name])
+            fan.append(v[t])
+        meshes[name] = (v, t)
+    surface = np.concatenate(fan)
+    for key, limit in [('pectoralis_sternal.R', 1.3), ('pectoralis_costal.R', .5),
+                       ('triceps_long.R', 9.6)]:
+        with self.subTest(muscle=key):
+            v, t = meshes[key]
+            depth, _ = sampled_overlap(surface, v[t])
+            self.assertLess(depth, limit)
+            self.assertEqual(self_crossings(v[t]), 0)
+            self.assertAlmostEqual(abs(_volume6(v, t))/(6*volumes[key]), 1., places=5)
+

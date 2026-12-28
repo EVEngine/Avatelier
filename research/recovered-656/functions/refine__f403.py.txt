@@ -1,0 +1,16 @@
+def refine(v,t,r):
+ s=v.reshape(2,17,9,3)
+ x=np.linspace(0.,1.,5)[:,None,None]
+ def corner(i):
+  p=s[:,i:i+1]
+  u=s[:,i-1:i]-p
+  w=s[:,i+1:i+2]-p
+  if r<0:return p+abs(r)*(np.maximum(1-2*x,0)*u+np.maximum(2*x-1,0)*w)
+  return p+r*((1-x)**2*u+x**2*w)
+ result=np.concatenate([s[:,:14],corner(14),corner(15),s[:,-1:]],1)
+ rows=(t%153)//9
+ mid=(rows.min(1)==13)&(rows.max(1)==14)
+ f=t+72*(t//153)
+ f[rows>=14]+=72
+ extra=np.concatenate([t[mid]+72*(t[mid]//153)+9*j for j in range(9)])
+ return result.reshape(-1,3),np.vstack([f[~mid],extra])

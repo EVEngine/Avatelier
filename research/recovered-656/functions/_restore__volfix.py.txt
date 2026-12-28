@@ -1,0 +1,36 @@
+def _restore(vertices, faces, columns, bind_volume):
+    """Conserve bind volume by rescaling cross sections about the posed path."""
+    radial = np.zeros_like(vertices)
+    if columns:
+        sheet = vertices.reshape(2, -1, columns, 3)
+        # The common tendon seams at the edges of a band stay attached.
+        radial.reshape(sheet.shape)[:,1:-1,1:-1] = (sheet-sheet.mean(axis=0))[:,1:-1,1:-1]
+    elif (len(vertices)-2) % 24 == 0:
+        loft = vertices[1:-1].reshape(-1, 24, 3)
+        radial[1:-1].reshape(loft.shape)[:] = loft-loft.mean(axis=1, keepdims=True)
+    else:
+        return vertices
+    original = _volume6(vertices, faces)
+    if abs(original) < 1e-14 or bind_volume <= 0.:
+        return vertices
+    target = np.copysign(6*bind_volume, original)
+    # The volume is quadratic for a straight loft and linear for sheets.
+    # Refine on the actual closed mesh, bounding radius gain on folded paths.
+    ratio = target/original
+    scale = np.clip((ratio if columns else np.sqrt(ratio))-1, -.40, .40)
+    prev, residual = 0., original-target
+    best, error = vertices, abs(residual)
+    for _ in range(6):
+        candidate = vertices+radial*scale
+        value = _volume6(candidate, faces)-target
+        if abs(value) < error:
+            best, error = candidate, abs(value)
+        if error < abs(target)*1e-7 or abs(value-residual)<1e-18:
+            break
+        step = np.clip(scale-value*(scale-prev)/(value-residual), -.40, .40)
+        if step == scale:
+            break
+        prev, residual, scale = scale, value, step
+    return best
+
+

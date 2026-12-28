@@ -1,0 +1,17 @@
+def test_active_hip_capacity(self):
+    from copy import copy
+    geometric = copy(self.net)
+    geometric.active_peak = geometric.peak
+    for side in 'LR':
+        idx = self.net.names.index('gluteus_medius.' + side)
+        self.assertEqual(self.net.active_peak[idx], 2045)
+    demand, _, _ = loads(self.j, self.p, self.fps, self.t, planted=True)
+    args = self.j, self.p, self.fps, self.t, None, demand
+    old, before = geometric.solve(*args)
+    new, after = self.net.solve(*args)
+    for key in ('strain', 'shear_N'):
+        np.testing.assert_array_equal(before[key], after[key])
+    hips = np.s_[:, 1:3]
+    self.assertLess(np.linalg.norm((demand-new)[hips]),
+                    np.linalg.norm((demand-old)[hips]))
+

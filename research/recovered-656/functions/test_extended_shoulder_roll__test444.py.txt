@@ -1,0 +1,20 @@
+def test_extended_shoulder_roll(self):
+    # Sweep the humerus through the sagittal wrap with a fixed thorax.
+    exe = Path('build/core/avatelier_motion')
+    joints, _, _ = bind(subprocess.check_output([exe, '--bind-bones'], text=True))
+    volumes = bind_volumes(exe)
+    pose = np.zeros((5, 22, 3))
+    pose[:, [3, 6, 14]] = [[-.108, .117, -.093], [-.260, .036, .117], [-.001, -.001, -.016]]
+    pose[:, 17] = np.linspace([-.806, 1.119, 1.011], [-1.317, .623, 1.489], 5)
+    pose[:, 19] = [.415, .169, -.16]
+    frames, _ = skeleton(joints, pose, np.zeros((5, 3)), np.full((5, 2), .262))
+    samples = []
+    for i in range(5):
+        items = snapshot(exe, frames, i, {}, volumes, refine_fan=True)
+        fan = [(v, t) for k, v, t, _ in items
+               if k.startswith('latissimus_') and k.endswith('.R')]
+        self.assertEqual(self_crossings(np.concatenate([v[t] for v, t in fan])), 0, i)
+        samples.append(np.concatenate([v for v, _ in fan]))
+    acceleration = np.diff(samples, n=2, axis=0)
+    self.assertLess(np.linalg.norm(acceleration, axis=-1).max(), .018)
+

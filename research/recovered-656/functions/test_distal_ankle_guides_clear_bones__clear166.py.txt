@@ -1,0 +1,27 @@
+def test_distal_ankle_guides_clear_bones(self):
+    pose = np.zeros((7, 22, 3))
+    pose[:, 7:9, 0] = np.deg2rad([-35, -20, 0, 5, 15, 30, 45])[:, None]
+    frames, _ = skeleton(self.j, pose, np.zeros((len(pose), 3)))
+
+    def world(key, pt):
+        return frames[key][:, :3, :3] @ pt + frames[key][:, :3, 3]
+
+    seen = set()
+    for idx, a, b, x, y, _, _ in self.net.routed_lines(self.j):
+        muscle = self.net.names[idx]
+        if muscle[:-2] not in ANKLE_ROUTES:
+            continue
+        if idx not in seen:
+            seen.add(idx)  # Skip the muscle belly.
+            continue
+        points = np.linspace(world(a, x), world(b, y), 21)[1:-1]
+        for name, key, v, faces, _ in self.rig[1]:
+            if key[:-2] not in ('knee', 'ankle', 'talus', 'toe') or key[-2:] != muscle[-2:]:
+                continue
+            frame = frames[key]
+            local = np.einsum('tij,nti->ntj', frame[:, :3, :3], points-frame[:, :3, 3])
+            near = np.all((local >= v.min(0)) & (local <= v.max(0)), axis=-1)
+            if near.any():
+                self.assertEqual(inside_count(local[near], v[faces]), 0, (muscle, name))
+    self.assertEqual(len(seen), 8)
+

@@ -1,0 +1,10 @@
+def contact(m,blade,volumes):
+ name,v,t,_=m['teres_major']
+ rings=v[1:-1].reshape(-1,24,3)
+ minor=m['teres_minor'][1][1:-1].reshape(-1,24,3)
+ direction=blade@np.array([.4,-.75,-.52])
+ taper=np.array([0,.05,.45,.9,1,.92,.56,.25,0,0])
+ gap=(rings[2:7]@direction).min(1)-(minor[:5]@direction).max(1)
+ shift=np.clip(.0005-gap.min(),0,.014)
+ rings+=shift*taper[:,None,None]*direction
+ v[:]=tv._restore(v,t,0,volumes[name])

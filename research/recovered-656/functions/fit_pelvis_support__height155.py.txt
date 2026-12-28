@@ -1,0 +1,51 @@
+def fit_pelvis_support(parts, frames, xyz, pose, root, fps, belt_speed):
+    """Fit common height and opposing hip travel against both sole envelopes."""
+    from scipy.sparse import bmat
+    from scipy.spatial.transform import Rotation
+
+    height, _ = sole_motion(parts, frames, fps)
+    n = len(root)
+    acceleration = fps**2*diags([1., -2., 1.], [0, 1, 2], shape=(n-2, n), format='csr')
+    smooth = (.046 if belt_speed else .035)**4*(acceleration.T@acceleration)
+    if n > 3:
+        jerk = fps*(acceleration[1:]-acceleration[:-1])
+        smooth += .025**6*(jerk.T@jerk)
+    # Limit extra roll, especially during single support. Regularize hip
+    # travel in metres so it shares units with the common vertical shift.
+    roll_cost = 4.*eye(n) + .060**4*(acceleration.T@acceleration)
+    gap = height-height.min(axis=1, keepdims=True)
+    contact = np.exp(-(gap/.012)**2)
+    contact /= contact.sum(axis=1, keepdims=True)
+    weight = contact
+    gravity_term = smooth@root[:, 1]
+    # The feet move by lift +/- rise. A unilateral penalty keeps each
+    # foot above the floor even when it carries little estimated weight.
+    for _ in range(24):
+        total = diags(weight.sum(axis=1))
+        difference = diags(weight[:, 0]-weight[:, 1])
+        system = bmat([[total+smooth, difference], [difference, total+roll_cost]], format='csc')
+        rhs = -weight*height
+        target = np.r_[rhs.sum(axis=1)-gravity_term, rhs[:, 0]-rhs[:, 1]]
+        lift, rise = np.split(spsolve(system, target), 2)
+        below = height+lift[:, None]+rise[:, None]*[1., -1.] < 0.
+        updated = contact+1e4*below
+        if np.array_equal(updated, weight):
+            break
+        weight = updated
+
+    # Roll about the horizontal axis perpendicular to the hip span, even
+    # through a heading change. Preserve both thigh and spine orientations.
+    axis = np.cross(xyz[:, 1]-xyz[:, 2], [0., 1., 0.])
+    span = np.maximum(np.linalg.norm(axis, axis=1), .03)
+    angle = np.clip(2.*rise/span, -.05, .05)
+    rotation = Rotation.from_rotvec(axis*(angle/span)[:, None])
+    pelvis = Rotation.from_rotvec(pose[:, 0])
+    rolled = rotation*pelvis
+    result = pose.copy()
+    result[:, 0] = rolled.as_rotvec()
+    compensation = rolled.inv()*pelvis
+    for idx in (1, 2, 3):
+        result[:, idx] = (compensation*Rotation.from_rotvec(pose[:, idx])).as_rotvec()
+    corrected = root.copy()
+    corrected[:, 1] += lift
+    return result, corrected

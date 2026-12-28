@@ -1,0 +1,34 @@
+def _pectoral_glide(lookup, side, volumes, anterior):
+    """Drape the shared fan over the coracobrachialis, preserving both ends."""
+    arm = lookup.get('coracobrachialis'+side)
+    upper = lookup.get('pectoralis_clavicular'+side)
+    lower = lookup.get('pectoralis_sternal'+side)
+    if arm is None or upper is None or lower is None:
+        return
+    if any(len(part[1]) != 2*17*9 for part in (upper, lower)):
+        return
+    # Approximate the moving obstacle with the radii of its muscle rings.
+    rings = arm[1][1:-1].reshape(-1, 24, 3)
+    centre = rings.mean(1)
+    radius = np.linalg.norm(rings-centre[:, None], axis=2).max(1)+.003
+    strip = upper[1].reshape(2, 17, 9, 3)
+    delta = strip[:, 6:-1, :, None, :]-centre
+    along = delta@anterior
+    lateral = np.linalg.norm(delta-along[..., None]*anterior, axis=-1)
+    gap = radius-lateral
+    need = np.sqrt(np.maximum(0., gap*(radius+lateral)))-along
+    weight = np.clip(gap/.004, 0., 1.)*np.clip((along+.018)/.008, 0., 1.)
+    # A single smooth arc shares displacement along the tendon. Taper
+    # across the sternal band to zero at its seam with the costal band.
+    profile = np.sin(np.pi*np.linspace(0., 1., 17)**2)
+    profile[-1] = 0.
+    amount = np.max(weight*need/np.maximum(.35, profile[6:-1])[None, :, None, None])
+    if amount <= 0.:
+        return
+    displacement = profile[:, None, None]*min(.021, amount)*anterior
+    taper = .5+.5*np.cos(np.linspace(0., np.pi, 9))
+    for (name, v, t, _), scale in ((upper, 1.), (lower, taper[:, None])):
+        v.reshape(2, 17, 9, 3)[:] += displacement*scale
+        v[:] = _restore(v, t, 9, volumes[name])
+
+

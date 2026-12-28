@@ -1,0 +1,40 @@
+def _gluteal_glide(parts, frames, index):
+    """Route the gluteus maximus around the posterior pelvis and proximal thigh."""
+    from scipy.spatial.transform import Rotation
+
+    bellies = {name: (v, t) for name, v, t, _ in parts if name in ('gluteus.L', 'gluteus.R')}
+    if len(bellies) != 2:
+        return
+    pelvis = frames['pelvis'][index, :3, :3]
+    # Six stations shared with the coarse muscle loft in geometry.cpp.
+    u = np.array([.04, .20, .43, .63, .83, .97])[:, None]
+    # Origin separation on the reference pelvis, in template millimetres.
+    mm = np.linalg.norm(bellies['gluteus.L'][0][0] - bellies['gluteus.R'][0][0])/106.
+    for side, sign in (('.L', 1.), ('.R', -1.)):
+        v, faces = bellies['gluteus' + side]
+        start, end = v[0], v[-1]
+        chord = end - start
+        if len(v) != 2 + 24*len(u) or np.linalg.norm(chord) < 1e-8:
+            continue
+        # Cubic control points relative to the iliac origin. The distal
+        # control moves laterally and inferiorly as the thigh rises.
+        flex = np.clip(-pelvis[:, 2] @ frames['hip' + side][index, :3, 1], 0., 1.)**2
+        a = start + mm*(pelvis @ [19*sign, -118, -73])
+        b = start + mm*(pelvis @ [(84 + 60*flex)*sign, -171 - 35*flex, -19 + 14*flex])
+        centres = (1-u)**3*start + 3*(1-u)**2*u*a + 3*(1-u)*u**2*b + u**3*end
+        tangent = (1-u)**2*(a-start) + 2*u*(1-u)*(b-a) + u**2*(end-b)
+        tangent /= np.maximum(np.linalg.norm(tangent, axis=1, keepdims=True), 1e-10)
+        # Rotate each activated cross section from the original chord
+        # onto its local tangent without twisting around the fibre.
+        axis = chord/np.linalg.norm(chord)
+        normal = np.cross(axis, tangent)
+        sine = np.linalg.norm(normal, axis=1)
+        angles = np.arctan2(sine, tangent @ axis)
+        rotation = Rotation.from_rotvec(normal*(angles/np.maximum(sine, 1e-12))[:, None])
+        volume = abs(_volume6(v, faces))/6
+        rings = v[1:-1].reshape(-1, 24, 3)
+        radial = rings - rings.mean(axis=1, keepdims=True)
+        rings[:] = centres[:, None] + radial @ rotation.as_matrix().transpose(0, 2, 1)
+        v[:] = _restore(v, faces, 0, volume)
+
+

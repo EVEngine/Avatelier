@@ -1,0 +1,15 @@
+def span_metrics(meshes, replay, side):
+    """Compare centreline segment lengths against this frame before the solve."""
+    def lengths(v):
+        rings = v[1:-1].reshape(-1, 24, 3).mean(1)
+        centres = np.vstack((v[0], rings, v[-1]))
+        return 1000.*np.linalg.norm(np.diff(centres, axis=0), axis=1)
+
+    metrics = {}
+    for name in MOVING:
+        key = name+side
+        delta = lengths(meshes[key][0])-lengths(replay[key][0])
+        metrics[name+'_origin_span_delta_mm'] = delta[0]
+        metrics[name+'_insertion_span_delta_mm'] = delta[-1]
+        metrics[name+'_max_inner_span_change_mm'] = np.abs(delta[1:-1]).max()
+    return metrics

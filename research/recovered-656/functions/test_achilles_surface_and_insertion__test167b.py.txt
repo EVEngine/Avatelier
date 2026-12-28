@@ -1,0 +1,27 @@
+def test_achilles_surface_and_insertion(self):
+    from tools.body.tissue_view import _achilles_loft
+    pose = np.zeros((5, 22, 3))
+    pose[:, 7:9, 0] = np.deg2rad([-40, -15, 0, 20, 55])[:, None]
+    frames, _ = skeleton(self.j, pose, np.zeros((len(pose), 3)))
+    volumes = bind_volumes(self.exe)
+    for idx, a, b, x, y, _, _ in self.net.lines:
+        if not self.net.names[idx].startswith('soleus.') or a == b:
+            continue
+        side = a[-2:]
+        volume = volumes['achilles'+side]
+        spans = [line for line in self.net.routed_lines(self.j) if line[0] == idx]
+        insertion = spans[-1][4]
+        for shin, foot in zip(frames[a], frames[b]):
+            endpoints = [shin[:3, :3] @ x+shin[:3, 3], foot[:3, :3] @ y+foot[:3, 3]]
+            w, t = _achilles_loft(endpoints, shin, foot, side, volume)
+            np.testing.assert_allclose(w[0], endpoints[0])
+            np.testing.assert_allclose(w[-1], foot[:3, :3] @ insertion+foot[:3, 3], atol=1e-7)
+            self.assertAlmostEqual(abs(_volume6(w, t))/(6*volume), 1., places=6)
+            for name, key, v, faces, _ in self.rig[1]:
+                if name not in ('calcaneus'+side, 'tibia'+side):
+                    continue
+                frame = shin if key == a else foot
+                local = (w[1:-1]-frame[:3, 3]) @ frame[:3, :3]
+                near = np.all((local >= v.min(0)) & (local <= v.max(0)), axis=1)
+                self.assertEqual(inside_count(local[near], v[faces]), 0, name)
+

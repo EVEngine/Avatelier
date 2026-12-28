@@ -1,0 +1,14 @@
+def test_teres_virtual_work(self):
+    # A pure frontal rotation about Z at fixed clavicle/blade isolates
+    # the humeral moment arm from motion of the attachment frame.
+    h = 1e-5
+    p = np.zeros((3,22,3))
+    p[:,14,2] = .25
+    p[:,17,2] = -.13 + np.array([-h,0.,h])
+    idx = self.net.names.index('teres_major.R')
+    self.assertIn('teres_major.R', self.net.pulleys)
+    strain, joint, muscle, arms = self.net.paths(self.j,p,np.zeros((3,3)),np.full((3,2),.32))
+    derivative = (strain[2,idx]-strain[0,idx])*self.net.length[idx]/(2*h)
+    arm = arms[1,(joint==17)&(muscle==idx),2].sum()
+    self.assertAlmostEqual(arm, -derivative, places=7)
+

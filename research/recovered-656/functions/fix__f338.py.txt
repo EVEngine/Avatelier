@@ -1,0 +1,12 @@
+def fix(m,blade):
+ major=m['teres_major']
+ k,v,t,_=major
+ r=v[1:-1].reshape(-1,24,3)
+ p=(r.mean(1)-v[0])@blade*1000
+ g=p.copy()
+ g[:6]=[[13,6,-12],[27,12,-25],[45,22,-24],[61,31,-4],[73,37,17],[81,44,35]]
+ g[6]=.5*(g[5]+g[7])
+ g[8]=.5*(g[7]+g[9])
+ r+=.001*((g-p)@blade.T)[:,None]
+ tv._teres_origin_section(major,blade,vol)
+ v[:]=tv._restore(v,t,0,vol[k])

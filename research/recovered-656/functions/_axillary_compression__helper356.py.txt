@@ -1,0 +1,54 @@
+def _axillary_compression(lookup, side, volumes, engagement):
+    """Share local compression across the coracobrachialis and latissimus.
+
+    Both tissues sample the same undeformed contact region. Preserve the
+    belly centreline, the fan midsurface and the two insertion boundaries.
+    """
+    key = 'coracobrachialis'+side
+    vertices, faces = lookup[key]
+    rings = vertices[1:-1].reshape(-1, 24, 3)
+    centres = rings.mean(axis=1)
+    radial = rings-centres[:, None]
+    radius = np.linalg.norm(radial, axis=2).mean(axis=1)
+
+    # Each pair of adjacent fan bands shares its edge column. Sample the
+    # last three rows of cells, including their centres near the insertion.
+    names = ['latissimus_'+band+side for band in ('thoracic', 'iliac', 'costal')]
+    bands = [lookup[name][0].reshape(2, -1, 9, 3) for name in names]
+    sheet = np.concatenate([bands[0], bands[1][:,:,1:], bands[2][:,:,1:]], axis=2)
+    grid = sheet[:, -4:].mean(axis=0)
+    cells = .25*(grid[1:,1:]+grid[1:,:-1]+grid[:-1,1:]+grid[:-1,:-1])
+    samples = np.vstack((grid.reshape(-1, 3), cells.reshape(-1, 3)))
+    delta = centres[:, None]-samples
+    distance2 = np.sum(delta**2, axis=2)
+
+    # Average the contact direction over one belly radius. Remove the axial
+    # component so pressure cannot drag a section along the fibre path.
+    weights = np.exp(-.5*distance2/.007**2)
+    normal = np.sum(delta*weights[:,:,None], axis=1)/np.maximum(weights.sum(1)[:,None], 1e-12)
+    tangent = np.gradient(centres, axis=0)
+    tangent /= np.maximum(np.linalg.norm(tangent, axis=1, keepdims=True), 1e-12)
+    normal -= np.sum(normal*tangent, axis=1)[:,None]*tangent
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), .004)
+    chord = vertices[-1]-vertices[0]
+    along = np.clip((centres-vertices[0]) @ chord/max(chord @ chord, 1e-12), 0., 1.)
+    pressure = np.exp(-.5*distance2.min(axis=1)/(.003+radius)**2)
+    pressure *= np.clip((along-.17)/.20, 0., 1.)*np.clip((1.-along)/.16, 0., 1.)
+    pressure = engagement*np.convolve(pressure, [.2, .6, .2], mode='same')
+    # Leave both proximal control spans clear of the short biceps head.
+    pressure[:10] = 0.
+    projection = np.sum(radial*normal[:,None], axis=2)
+    rings -= pressure[:,None,None]*(.32*radial+.16*projection[:,:,None]*normal[:,None])
+    vertices[:] = _restore(vertices, faces, 0, volumes[key], fixed_origin=10)
+
+    # Reduce thickness symmetrically, then return displaced volume to the
+    # interior of each band without reopening the longitudinal seams.
+    gap2 = distance2[:, :grid.size//3].reshape(len(rings), 4, -1)
+    load = np.exp(-.5*gap2[:, :-1]/(.002+radius[:,None,None])**2).max(axis=0)
+    sheet[:, -4:-1] -= (.35*engagement*load[:,:,None])*(sheet[:, -4:-1]-grid[:-1])
+    for j, name in enumerate(names):
+        points, triangles = lookup[name]
+        band = sheet[:, :, 8*j:8*j+9].reshape(-1, 3)
+        points[:] = _restore(band, triangles, 9, volumes[name])
+
+

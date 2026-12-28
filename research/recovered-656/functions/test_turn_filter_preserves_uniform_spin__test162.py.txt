@@ -1,0 +1,18 @@
+def test_turn_filter_preserves_uniform_spin(self):
+    from tools.body.floor_contact import smooth_turn
+
+    fps = 120.
+    time = np.arange(121)/fps
+    pose = np.zeros((len(time), 22, 3))
+    pose[:, 0] = Rotation.from_euler('y', 9.*time).as_rotvec()
+    root = time[:, None]*[.1, .2, -.4]
+    smooth, shifted = smooth_turn(pose, root, fps)
+    np.testing.assert_allclose(smooth, pose, atol=1e-12)
+    np.testing.assert_allclose(shifted, root, atol=1e-12)
+    pose[60, [4, 16], 0] = .1
+    smooth, _ = smooth_turn(pose, root, fps)
+    self.assertLess(smooth[60, 4, 0], .04)
+    np.testing.assert_array_equal(smooth[:, 16], pose[:, 16])
+    pose[:, 0] = 0.
+    np.testing.assert_array_equal(smooth_turn(pose, root, fps)[0], pose)
+

@@ -1,0 +1,40 @@
+def separate_slips(slips, faces, sign, ribs):
+    """Resolve a superior-to-inferior stack in thorax-local millimetres.
+
+    The oblique direction and load split are experimental. Do not infer
+    contact forces from this position-based projection. Keep both caps
+    fixed, smooth the motion of whole sections, then recover each volume.
+    """
+    result = slips.copy()
+    outward = [sign, 0., 0.]
+    direction = np.array([sign*.85, -.53, 0.])
+    for step in range(9):
+        # Let the inferior slip pass outside the one above it. Reduce
+        # feedback to already visited neighbors during the final passes.
+        share = .28 if step < 3 else .08
+        for n in range(len(result)-1):
+            corrections = []
+            for i, j, weight, normal in ((n+1, n, 1-share, direction),
+                                         (n, n+1, share, -direction)):
+                lower, axes = zip(*(_bounds(x, y[faces[j]], normal)
+                                    for x, y in zip(result[i], result[j], strict=True)))
+                if np.max(lower) < .01:
+                    continue
+                shift = weight*np.repeat(_smooth(np.minimum(lower, 10.)), 24, axis=1)
+                corrections.append((i, shift[:, :, None]*np.asarray(axes)[:, None]))
+            # Both corrections use the same pre-contact geometry.
+            for i, delta in corrections:
+                result[i, :, 1:-1] += delta
+        for i, trajectory in enumerate(result):
+            if np.array_equal(trajectory, slips[i]):
+                continue
+            lower, axes = zip(*(_bounds(x, ribs[i], outward) for x in trajectory))
+            shift = np.repeat(_smooth(np.minimum(lower, 6.)), 24, axis=1)
+            trajectory[:, 1:-1] += shift[:, :, None]*np.asarray(axes)[:, None]
+    for i, trajectory in enumerate(result):
+        for j, x in enumerate(trajectory):
+            volume = abs(_volume6(slips[i, j], faces[i]))/6
+            trajectory[j] = _restore(x, faces[i], 0, volume)
+    return result
+
+

@@ -1,0 +1,52 @@
+def _deltoid_wrap(lookup, side, volumes, arm):
+    """Spread adjacent deltoid bellies around the shaft with both poles fixed."""
+    from scipy.ndimage import gaussian_filter1d
+
+    heads = [lookup.get('deltoid_'+h+side) for h in ('anterior', 'lateral', 'posterior')]
+    if any(head is None or len(head[1]) != 2+10*24 for head in heads):
+        return
+    rings = np.stack([head[1][1:-1].reshape(10, 24, 3) for head in heads])
+    centres = rings.mean(2)
+    cosine = np.sqrt(1.-.35**2)
+    axis = arm @ np.array([-.35, cosine, 0.])
+    outward = arm @ np.array([cosine, .35, 0.])
+    origin = heads[1][1][-1]-.010*outward+.002*arm[:, 2]
+
+    # Both neighbours act on the same undeformed lateral head. Allow some
+    # centreline motion, but spread the facing fibres more than the far edge.
+    delta = np.zeros_like(rings)
+    profile = np.array([.15, .48, .54, .54, .54, .5, .35, .14, 0., 0.])
+    for i, j in ((0, 1), (1, 2)):
+        direction = centres[j]-centres[i]
+        direction -= np.outer(direction@axis, axis)
+        length = np.linalg.norm(direction, axis=1)
+        direction /= np.maximum(length[:, None], 1e-8)
+        left = ((rings[i]-centres[i, :, None])*direction[:, None]).sum(2)
+        right = ((centres[j, :, None]-rings[j])*direction[:, None]).sum(2)
+        gap = length-left.max(1)-right.max(1)
+        gain = gaussian_filter1d(np.clip(gap-.003, 0., .05), .85)*profile
+        for k, projection, normal in ((i, left, direction), (j, right, -direction)):
+            weight = .32+.68*np.maximum(projection/np.maximum(projection.max(1)[:, None], .001), 0.)
+            delta[k] += gain[:, None, None]*weight[:, :, None]*normal[:, None]
+
+    # A straight pull cuts through the humerus. Estimate the inner edge
+    # in each new radial frame and lift the whole ring to avoid folding it.
+    def inner_edge(sections):
+        radial = sections.mean(2)-origin
+        height = radial@axis
+        radial -= height[..., None]*axis
+        radial /= np.maximum(np.linalg.norm(radial, axis=2, keepdims=True), 1e-8)
+        extent = ((sections-origin)*radial[:, :, None]).sum(3).min(2)
+        return height, radial, extent
+
+    height, _, before = inner_edge(rings)
+    _, radial, after = inner_edge(rings+delta)
+    limit = np.interp(height, [.05, .075, .115, .14, .155, .18],
+                      [.013, .017, .021, .029, .029, .014])
+    lift = np.maximum(np.minimum(limit, before)-after, 0.)
+    delta += .78*lift[:, :, None, None]*radial[:, :, None]
+    for (name, vertices, faces, _), sections in zip(heads, rings+delta):
+        vertices[1:-1] = sections.reshape(-1, 3)
+        vertices[:] = _restore(vertices, faces, 0, volumes[name])
+
+

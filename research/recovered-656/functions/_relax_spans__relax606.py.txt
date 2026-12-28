@@ -1,0 +1,20 @@
+def _relax_spans(vertices, proposal):
+    """One damped least-squares step on all chord lengths, in millimetres.
+
+    Keep the input pose's shortening and lengthening. Only the additional
+    stretch due to the contact solve is penalized. The two poles have no
+    unknowns, so a correction can change the direction of the end chords.
+    """
+    centres = vertices[1:-1].reshape(-1, 24, 3).mean(1)
+    path = np.vstack((vertices[0], centres, vertices[-1]))*1000.
+    original = np.linalg.norm(np.diff(path, axis=0), axis=1)
+    shifted = path+np.pad(proposal, ((1, 1), (0, 0)))
+    edges = np.diff(shifted, axis=0)
+    lengths = np.linalg.norm(edges, axis=1)
+    direction = edges/np.maximum(lengths[:, None], 1e-12)
+    incidence = np.diff(np.eye(len(path)), axis=0)[:, 1:-1]
+    jac = (incidence[:, :, None]*direction[:, None]).reshape(len(edges), -1)
+    correction = jac.T@np.linalg.solve(jac@jac.T+np.eye(len(edges)), lengths-original)
+    return proposal-correction.reshape(proposal.shape)
+
+

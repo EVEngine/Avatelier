@@ -1,0 +1,15 @@
+def test_landing_damping_preserves_tangential_motion(self):
+    from tools.body.floor_contact import flight_transition
+
+    for fps in (30, 60, 120):
+        t = np.arange(-fps//2, fps//2+1)/fps
+        lift = np.maximum(.2-4.905*t*t, 0.)
+        target = np.column_stack((t, 1.+lift, .2*t))
+        phase = np.clip(lift/.06, 0., 1.)
+        result = flight_transition(target, np.ones_like(t), phase, fps)
+        np.testing.assert_allclose(result[:, [0, 2]], target[:, [0, 2]], atol=1e-9)
+        self.assertGreaterEqual(result[:, 1].min(), 1.)
+        self.assertAlmostEqual(result[-1, 1], 1., places=5)
+        acceleration = np.diff(result[:, 1], n=2)*fps**2
+        self.assertLess(acceleration[t[1:-1] > 0].max(), 30.)
+

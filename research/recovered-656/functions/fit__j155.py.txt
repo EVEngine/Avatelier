@@ -1,0 +1,36 @@
+def fit(h,root,fps,A,sm=.034,roll=.06,reg=1.,jm=.023):
+ from scipy.sparse import bmat,diags,eye
+ from scipy.sparse.linalg import spsolve
+ n=len(h)
+ gap=h-h.min(axis=1,keepdims=True)
+ # regions near the floor; split one stance weight between both feet
+ weight=np.exp(-(gap/.012)**2)
+ weight/=weight.sum(1,keepdims=True)
+ J=fps*(A.tocsr()[1:]-A.tocsr()[:-1])
+ penalty=sm**4*(A.T@A)+jm**6*(J.T@J)
+ lateral=reg*eye(n)+roll**4*(A.T@A)
+ force=penalty@root[:,1]
+ w=weight
+ for _ in range(24):
+  a=diags(w.sum(1));d=diags(w[:,0]-w[:,1])
+  rhs=-(w*h)
+  system=bmat([[a+penalty,d],[d,a+lateral]],format='csc')
+  dr,dy=np.split(spsolve(system,np.r_[rhs.sum(1)-force,rhs[:,0]-rhs[:,1]]),2)
+  active=(h+dr[:,None]+dy[:,None]*[1,-1])<0
+  wnew=weight+1e4*active
+  if np.array_equal(wnew,w):break
+  w=wnew
+ return dr,dy
+
+def roll_pose(G,y,q,dy):
+ from scipy.spatial.transform import Rotation as R
+ span=y[:,1,0]-y[:,2,0]
+ angle=np.clip(2*dy/np.maximum(span,.03),-.05,.05)
+ pelvis=R.from_rotvec(q[:,0])
+ rolled=R.from_euler('z',angle[:,None])*pelvis
+ result=q.copy()
+ result[:,0]=rolled.as_rotvec()
+ compensation=rolled.inv()*pelvis
+ for idx in (1,2,3):
+  result[:,idx]=(compensation*R.from_rotvec(q[:,idx])).as_rotvec()
+ return result

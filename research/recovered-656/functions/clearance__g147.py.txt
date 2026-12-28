@@ -1,0 +1,37 @@
+def clearance(rings, thigh, basis, sign):
+    vertices, faces = thigh
+    origin = vertices[0]
+    local = (rings-origin) @ basis
+    a,b,c = ((vertices-origin) @ basis)[faces].transpose(1,0,2)
+    e,f = b-a,c-a
+    det = e[:,1]*f[:,2]-e[:,2]*f[:,1]
+    i,j = np.nonzero((local[:,:,1] >= vertices[:,1].min()-100))
+    p = local.reshape(-1,3)
+    low = np.minimum(np.minimum(a,b),c)
+    high = np.maximum(np.maximum(a,b),c)
+    i,j = np.nonzero((p[:,1,None]>=low[:,1]) & (p[:,1,None]<=high[:,1]) &
+                     (p[:,2,None]>=low[:,2]) & (p[:,2,None]<=high[:,2]) & (abs(det)>1e-14))
+    d = p[i]-a[j]
+    u = (d[:,1]*f[j,2]-d[:,2]*f[j,1])/det[j]
+    v = (e[j,1]*d[:,2]-e[j,2]*d[:,1])/det[j]
+    valid = (u>=0)&(v>=0)&(u+v<=1)
+    gap = np.full(len(rings),np.inf)
+    np.minimum.at(gap,i[valid]//24,sign*(d[:,0]-u*e[j,0]-v*f[j,0])[valid])
+    return gap
+
+def drape(band, thigh, basis, sign, scale):
+    vertices, faces = band
+    rings = vertices[1:-1].reshape(-1, 24, 3)
+    centres = rings.mean(axis=1)
+    arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(centres, axis=0), axis=1))]/scale
+    ramp = np.clip(np.minimum(arc/.100, (.270-arc)/.120), 0., 1.)
+    shape = ramp*ramp*(3.-2.*ramp)
+    shape[:2] = 0.
+    gap = clearance(rings, thigh, basis, sign)
+    active = shape > 0.
+    depth = np.clip(np.min((gap[active]-.0015*scale)/shape[active]), 0., .010*scale)
+    if not np.isfinite(gap).any() or not depth:
+        return
+    volume = abs(_volume6(vertices, faces))/6
+    rings -= (depth*shape)[:, None, None]*(sign*basis[:, 0])
+    vertices[:] = _restore(vertices, faces, 0, volume, fixed_collars=True)

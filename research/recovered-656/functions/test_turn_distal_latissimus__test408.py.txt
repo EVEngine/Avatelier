@@ -1,0 +1,23 @@
+def test_turn_distal_latissimus(self):
+    # Reconstructed turn, frame 590. Distal fibres almost parallel the attachment.
+    exe = Path('build/core/avatelier_motion')
+    joints, _, _ = bind(subprocess.check_output([exe, '--bind-bones'], text=True))
+    volumes = bind_volumes(exe)
+    pose = np.zeros((1, 22, 3))
+    pose[0, [0, 3, 6, 9, 13, 16, 18]] = [
+        [.566912, -.706261, .180315], [.073751, .227144, -.238644],
+        [-.159946, .050310, -.100060], [.000106, .000044, .000166],
+        [-.000258, -.000193, -.003350], [-.100041, -.484833, -1.164775],
+        [.257485, -.305914, .247975]]
+    frames, _ = skeleton(joints, pose, np.zeros((1, 3)), np.array([[.043739, .048471]]))
+    items = snapshot(exe, frames, 0, {}, volumes)
+    for refined in (False, True):
+        fan = []
+        for name, v, t, _ in items:
+            if name.startswith('latissimus_') and name.endswith('.L'):
+                if refined:
+                    v, t = tissue_view._round_latissimus(v, t, volumes[name])
+                fan.append(v[t])
+        self.assertEqual(len(fan), 3)
+        self.assertEqual(self_crossings(np.concatenate(fan)), 0, refined)
+

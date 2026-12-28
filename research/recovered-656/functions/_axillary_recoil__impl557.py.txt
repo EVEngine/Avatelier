@@ -1,0 +1,86 @@
+def _axillary_recoil(lookup, side, volumes, arm, chest):
+    """Resolve residual contact along the displaced coracobrachialis."""
+    from scipy.ndimage import gaussian_filter1d
+    from scipy.spatial import cKDTree
+
+    def ramp(x):
+        u = np.clip(x, 0., 1.)
+        return u*u*(3.-2.*u)
+
+    elevation = ramp((.72-chest[:, 1]@arm[:, 1])/.24)
+    item = lookup.get('coracobrachialis'+side)
+    if elevation <= 0. or item is None:
+        return
+    name, vertices, faces, _ = item
+    axis = vertices[-1]-vertices[0]
+    span = np.linalg.norm(axis)
+    if span < 1e-8:
+        return
+    axis /= span
+    across = np.cross(axis, arm[:, 2])
+    norm = np.linalg.norm(across)
+    if norm < 1e-8:
+        return
+    across /= norm
+    posterior = np.cross(axis, across)
+    if side == '.L':
+        across = -across
+
+    rings = vertices[1:-1].reshape(-1, 24, 3)
+    centres = rings.mean(1)
+    radius = np.linalg.norm(rings-centres[:, None], axis=2).mean(1)
+    t = np.clip((centres-vertices[0])@axis/span, 0., 1.)
+    profile = np.sin(np.pi*t)*(1.-np.maximum(1.-2.*t, 0.)**3)
+    weights = profile**2
+    weights /= max(weights.sum(), 1e-12)
+
+    def triangles(prefix):
+        return np.concatenate([v[f] for k, v, f, _ in lookup.values()
+                               if k.endswith(side) and k.startswith(prefix)])
+
+    def contact(surface):
+        distance = cKDTree(surface.mean(1)).query(centres)[0]
+        return weights @ np.exp(-.5*(distance/(radius+.003))**2)
+
+    # Re-evaluate after the first slide. The latissimus limits lateral
+    # excursion and the short head limits travel near the coracoid.
+    fan = triangles(('pectoralis_sternal', 'pectoralis_costal'))
+    lat = contact(triangles('latissimus_'))
+    delt = contact(triangles('deltoid_anterior'))
+    load = elevation*ramp((contact(fan)-.18)/.44)*ramp((.74-contact(triangles('biceps_')))/.4)
+    load *= 1.-ramp((lat-.69)/.21)
+    angle = .085+.74*ramp((delt-.15)/.64)*(1.-ramp((lat-.47)/.16))
+    direction = np.cos(angle)*posterior+np.sin(angle)*across
+    rings += profile[:, None, None]*(.072*span*load)*direction
+
+    # Relax the bend without equalising ring spacing or moving either pole.
+    centres = rings.mean(1)
+    for _ in range(3):
+        path = np.vstack((vertices[0], centres, vertices[-1]))
+        length = np.linalg.norm(np.diff(path, axis=0), axis=1)
+        fraction = length[:-1]/np.maximum(length[:-1]+length[1:], 1e-9)
+        target = path[:-2]+(path[2:]-path[:-2])*fraction[:, None]
+        centres += .6*load*(target-centres)
+    rings += (centres-rings.mean(1))[:, None]
+
+    # Average outer products rather than normals so the two faces of
+    # the thin sheet agree on the direction of compression.
+    a, b, c = fan.transpose(1, 0, 2)
+    normal = np.cross(b-a, c-a)
+    area = np.linalg.norm(normal, axis=1)
+    normal /= np.maximum(area[:, None], 1e-10)
+    delta = fan.mean(1)[None]-centres[:, None]
+    d2 = np.sum(delta**2, axis=2)
+    near = np.exp(-.5*d2/(.75*radius[:, None]+.001)**2)*area
+    near /= near.sum(1, keepdims=True)+1e-9
+    outer = normal[:, :, None]*normal[:, None, :]
+    tensor = (near @ outer.reshape(-1, 9)).reshape(-1, 3, 3)
+    tangent = np.gradient(centres, axis=0)
+    tangent /= np.maximum(np.linalg.norm(tangent, axis=1, keepdims=True), 1e-9)
+    plane = np.eye(3)-tangent[:, :, None]*tangent[:, None, :]
+    pressure = np.clip(1.-np.sqrt(d2.min(1))/(radius+.002), 0., 1.)
+    squeeze = gaussian_filter1d((plane@tensor@plane)*pressure[:, None, None], 1.35, axis=0)
+    rings -= .58*elevation*((rings-centres[:, None])@squeeze)
+    vertices[:] = _restore(vertices, faces, 0, volumes[name])
+
+

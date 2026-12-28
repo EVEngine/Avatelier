@@ -1,0 +1,18 @@
+def test_regional_extensor_recruitment(self):
+    from tools.body.fibre_network import SPINE_SHARES
+
+    pose = np.zeros((12, 22, 3))
+    demand = np.zeros_like(pose)
+    demand[:, 3, 0] = -30.
+    torque, state = self.net.solve(self.j, pose, 60., np.zeros((12, 3)), None, demand)
+    branches = state['spine_activation']
+    ids = state['spine_indices']
+    self.assertEqual(branches.shape, (12, 4, 3))
+    self.assertTrue(((branches >= 0.) & (branches <= 1.)).all())
+    self.assertGreater(branches[:, :, 0].mean(), branches[:, :, 2].mean())
+    self.assertLess(torque[-1, 3, 0], -20.)
+    np.testing.assert_allclose(state['activation'][:, ids], branches @ SPINE_SHARES)
+    # At rest, shear and passive tension vanish.
+    expected = (branches @ SPINE_SHARES)*self.net.active_peak[ids]
+    np.testing.assert_allclose(state['tension_N'][:, ids], expected, atol=1e-9)
+

@@ -1,0 +1,22 @@
+def test_posterior_teres_clearance(self):
+    # Local rotations sampled from the controller at 30, 90 and 140 degrees.
+    pose = np.zeros((3,22,3))
+    for k, sign in enumerate((-1,1)):
+        pose[:,13+k,2] = sign*np.array([.37092344,.21136509,.07466567])
+        pose[:,16+k,2] = sign*np.array([.67659525,-.21028823,-.94568969])
+    blades = np.repeat([[.04179156],[.35617109],[.6447543]],2,axis=1)
+    frames, _ = skeleton(self.j, pose, np.zeros((3,3)), blades)
+    volumes = bind_volumes(self.exe)
+    for i in range(3):
+        meshes = {n:(v,t) for n,v,t,_ in snapshot(self.exe,frames,i,{},volumes)}
+        for side in ('.L','.R'):
+            name = 'teres_major'+side
+            v, triangles = meshes[name]
+            self.assertAlmostEqual(abs(_volume6(v,triangles))/(6*volumes[name]), 1., places=5)
+            key = 'scapula'+side
+            bone, faces = next((p,f) for n,_,p,f,_ in self.rig[1] if n == key)
+            m = frames[key][i]
+            points = (v[1:-1]-m[:3,3])@m[:3,:3]
+            count = inside_count(points, bone[faces])
+            self.assertLessEqual(count, [12, 3, 3][i], (name,i,count))
+

@@ -1,0 +1,23 @@
+def test_steep_latissimus_insertion(self):
+    # Turn frame 121. Fibres are nearly perpendicular to the tendon
+    # surface even though their distance to the insertion is large.
+    exe = Path('build/core/avatelier_motion')
+    joints, _, _ = bind(subprocess.check_output([exe, '--bind-bones'], text=True))
+    volumes = bind_volumes(exe)
+    pose = np.zeros((1, 22, 3))
+    pose[0, [0, 3, 6, 9, 14, 17, 19]] = [
+        [.253965, -.799654, -.073840], [-.210121, .601563, .149195],
+        [-.069796, .166265, -.111845], [-.000043, .000200, -.000107],
+        [.000011, -.000044, .002336], [-1.034087, .753897, .992780],
+        [.412740, .111118, -.101614]]
+    frames, _ = skeleton(joints, pose, np.zeros((1, 3)), np.array([[.290405, .221086]]))
+    items = snapshot(exe, frames, 0, {}, volumes)
+    for refined in (False, True):
+        fan = []
+        for name, v, t, _ in items:
+            if name.startswith('latissimus_') and name.endswith('.R'):
+                if refined:
+                    v, t = tissue_view._round_latissimus(v, t, volumes[name])
+                fan.append(v[t])
+        self.assertEqual(self_crossings(np.concatenate(fan)), 0, refined)
+

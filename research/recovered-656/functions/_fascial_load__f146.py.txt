@@ -1,0 +1,21 @@
+def _fascial_load(thigh, band, outward, force, scale):
+    """Distribute the lateral resultant over a compliant fascial layer."""
+    from scipy.spatial import cKDTree
+
+    vertices, faces = thigh
+    rings = vertices[1:-1].reshape(-1, 24, 3)
+    radial = rings-rings.mean(axis=1, keepdims=True)
+    alignment = (radial @ outward)/np.maximum(np.linalg.norm(radial, axis=2), 1e-12)
+    # Nearby, outward-facing surface receives more load. Include surface
+    # area so subdivision alone cannot bias the normalized resultant.
+    a, b, c = vertices[faces].transpose(1, 0, 2)
+    area = np.linalg.norm(np.cross(b-a, c-a), axis=1)
+    weights = np.bincount(faces.ravel(), np.repeat(area, 3), minlength=len(vertices))
+    gap = cKDTree(band).query(rings)[0]
+    patch = np.maximum(alignment, 0.)**2*np.exp(-.5*(gap/(.025*scale))**2)
+    weights = weights[1:-1].reshape(patch.shape)*patch
+    load = force*weights/max(weights.sum(), 1e-15)
+    volume = abs(_volume6(vertices, faces))/6
+    rings -= .002*scale*np.tanh(force/100.)*patch[:, :, None]*outward
+    vertices[:] = _restore(vertices, faces, 0, volume, fixed_collars=True)
+    return load

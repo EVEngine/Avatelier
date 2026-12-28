@@ -1,0 +1,38 @@
+def flight_path(centre, height, fps):
+    """Fit a free-flight centre of mass only around clear ballistic peaks."""
+    from scipy.signal import find_peaks
+
+    weight = np.zeros(len(centre))
+    target = centre.copy()
+    radius = max(3, round(.17*fps))
+    clearance = height.min(axis=1)
+    for peak in find_peaks(centre[:, 1], distance=2*radius)[0]:
+        if clearance[peak] < .04 or min(peak, len(weight)-1-peak) < .12*fps:
+            continue
+        window = slice(max(0, peak-radius), peak+radius+1)
+        times = (np.arange(len(weight))[window]-peak)/fps
+        y = centre[window, 1]
+        # Reject elevated feet caused by retargeting or a raised stance.
+        fit = np.polyfit(times, y, 2)
+        if (not -13. <= 2*fit[0] <= -6.5 or
+                np.std(y-np.polyval(fit, times)) > .009 or
+                np.median(clearance[window]) < .04):
+            continue
+        # After removing gravity, the centre must travel at constant
+        # velocity. Extend the arc only until it meets grounded support.
+        span = slice(max(0, peak-3*radius), peak+3*radius+1)
+        dt = (np.arange(len(weight))[span]-peak)/fps
+        gravity = np.array([0., -4.905, 0.])
+        velocity, origin = np.polyfit(times, centre[window]-times[:, None]**2*gravity, 1)
+        arc = origin+dt[:, None]*velocity+dt[:, None]**2*gravity
+        gap = arc[:, 1]-centre[span, 1]+clearance[span]
+        # Smooth the transition through the last few centimetres rather
+        # than forcing a sudden change in leg pose on contact.
+        phase = np.clip(gaussian_filter1d(gap, .025*fps)/.055, 0., 1.)
+        phase *= phase*(3.-2.*phase)
+        stronger = phase > weight[span]
+        target[span][stronger] = arc[stronger]
+        weight[span][stronger] = phase[stronger]
+    return weight, target
+
+

@@ -1,0 +1,13 @@
+def pair(v,w,t,m,side):
+ lateral=m[:3,0]*side
+ forward=m[:3,2]
+ plane=v[0]@lateral-.042
+ for vertices,sign in [(v,1),(w,-1)]:
+  volume=abs(_volume6(vertices,t))/6
+  rings=vertices[1:-1].reshape(6,24,3)
+  for k in range(3):
+   penetration=np.maximum(0.,.0005-sign*(rings@lateral-plane))
+   weight=np.array([1,1,1,1,.8,.1] if sign==1 else [1,1,1,1,1,.1])
+   shift=penetration.max(1)*weight
+   rings+=shift[:,None,None]*(sign*lateral+.25*forward)
+   vertices[:]=_restore(vertices,t,0,volume)

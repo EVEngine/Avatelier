@@ -1,0 +1,29 @@
+def compensate(j,G,q,r,b,dr,h,fps,damp=.035):
+ from scipy.spatial.transform import Rotation as R
+ from scipy.ndimage import gaussian_filter1d
+ result=q.copy()
+ # approximate knee flexion derivative at constant world foot orientation
+ pelvis=R.from_matrix(G['pelvis'][:,:3,:3])
+ for k,side in enumerate(['.L','.R']):
+  hip=G['hip'+side];shin=G['knee'+side];foot=G['ankle'+side]
+  def apply(matrix,point): return matrix[:,:3,3]+matrix[:,:3,:3]@point
+  centre=apply(hip,j['hip'+side])
+  pivot=apply(hip,j['knee'+side]+np.array([0,.020,-.006]))
+  ankle=apply(shin,j['ankle'+side])
+  arm=ankle-centre
+  axis=hip[:,:3,0]
+  tangent=np.cross(axis,ankle-pivot)
+  unit=arm/np.linalg.norm(arm,axis=1,keepdims=True)
+  deriv=np.sum(tangent*unit,axis=1)
+  shift=-dr*np.exp(-(h[:,k]/.017)**2)
+  bend=shift*unit[:,1]*deriv/(deriv**2+damp**2)
+  bend=gaussian_filter1d(.045*np.tanh(bend/.045),.022*fps)
+  extra=shift[:,None]*[0,1,0]-bend[:,None]*tangent
+  turn=np.cross(arm,extra)/np.sum(arm*arm,axis=1,keepdims=True)
+  corr=R.from_rotvec(turn)
+  femur=R.from_matrix(hip[:,:3,:3])
+  knee=R.from_rotvec(bend[:,None]*[1,0,0])*R.from_rotvec(q[:,4+k])
+  result[:,1+k]=(pelvis.inv()*corr*femur).as_rotvec()
+  result[:,4+k]=knee.as_rotvec()
+  result[:,7+k]=((corr*femur*knee).inv()*R.from_matrix(foot[:,:3,:3])).as_rotvec()
+ return result
