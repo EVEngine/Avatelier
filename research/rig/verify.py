@@ -1,5 +1,4 @@
 """Integration checks on the actual Avatelier bind rig."""
-import json
 from pathlib import Path
 import subprocess
 import tempfile
