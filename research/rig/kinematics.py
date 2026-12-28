@@ -83,30 +83,30 @@ def talar_travel(angle, scale):
     return .006*scale*flex**2*(3-2*flex)
 
 
-def seat_blade(chest, blade, ac, sign, scale):
-    """Rotate around AC to keep the inferior angle on a curved thorax proxy."""
-    tip = ac + scale*np.array([-.101*sign, -.155, -.071])
-    chest_inv = chest[:, :3, :3].transpose(0, 2, 1)
-    centre = (chest_inv @ (apply(blade, ac)-chest[:, :3, 3])[:, :, None])[:, :, 0]
-    u = (chest_inv @ blade[:, :3, :3]) @ (tip-ac)
-    goal = centre+u
-    # Limit lateral travel and use the same sagittal curvature as shoulder.cpp.
-    goal[:, 0] = sign*np.minimum(sign*goal[:, 0], .16*scale)
-    goal[:, 2] = tip[2]+(goal[:, 0]**2-tip[0]**2)/(.9*scale)
-    v = goal-centre
-    length = np.linalg.norm(tip-ac)
-    v[:, 1] = -np.sqrt(np.maximum(0, length**2-v[:, 0]**2-v[:, 2]**2))
-    # Wrap around the thorax before adjusting depth. A shortest-arc
-    # correction alone cancels upward rotation during high elevation.
-    yaw = np.arctan2(u[:,0], -u[:,2])-np.arctan2(v[:,0], -v[:,2])
-    wrap = R.from_euler('y', np.clip(np.arctan2(np.sin(yaw), np.cos(yaw)), -.55, .55)[:,None])
-    u = wrap.apply(u)
-    axis = np.cross(u, v)
-    sine = np.linalg.norm(axis, axis=1)
-    angle = np.arctan2(sine, np.sum(u*v, axis=1))
-    correction = R.from_rotvec(axis*(np.minimum(angle, .65)/np.maximum(sine, 1e-12))[:, None])
-    relative = chest_inv @ blade[:, :3, :3]
-    return pivot(blade, ac, relative.transpose(0, 2, 1) @ (correction*wrap).as_matrix() @ relative)
+# Right ST rotation vectors (degrees per 90 degrees of lift), estimated
+# from Henninger 6a_PA. Reflect axial vectors for the opposite side.
+AXES = np.array([[-22.71050026, 3.74707331, -23.21342650],
+                 [-24.79914123, 2.44675529, -20.74690886],
+                 [-27.74145163, 6.47020837, -14.22977952]])
+
+
+def blade_rotation(arm, elevation, sign):
+    direction = sign*arm[:, :, 0]
+    plane = np.degrees(np.arctan2(direction[:, 2], abs(direction[:, 0])))
+    plane = np.clip(plane, 0, 90)
+    axis = np.column_stack([np.interp(plane, [0, 35, 90], v) for v in AXES.T])
+    angle = np.degrees(elevation)
+    # At vertical the plane is indeterminate. Fade to the middle plane.
+    weight = np.clip((180-angle)/45, 0, 1)
+    axis = AXES[1]+(axis-AXES[1])*(weight*weight*(3-2*weight))[:,None]
+    t = (angle-30)/90
+    u = np.minimum(angle/30,1)
+    # Cubic entry matches zero rest velocity and the measured slope at 30 degrees.
+    t = np.where(angle<30, (u-1)*u**2/3, t)
+    t = np.minimum(t,1)+.25*np.tanh(np.maximum(t-1,0)*4)
+    mirror = np.array([1,-sign,-sign])
+    base = R.from_rotvec(np.outer(u*u*(3-2*u),[13,0,8*sign]), degrees=True)
+    return (R.from_rotvec(axis*mirror*t[:,None],degrees=True)*base).as_matrix()
 
 
 def forearm_frames(frame, elbow, wrist, twist, sign, scale):
@@ -211,13 +211,19 @@ def skeleton(joints, pose, trans, *, legacy=False):
             m = collar
         else:
             ac = shoulder + scale*np.array([-.011*sign, .020, -.018])
-            base = ac - joints['clavicle'+tag]
-            collar_axis = collar[:, :3, :3] @ base
-            vertical = np.sum(collar_axis * chest[:, :3, 1], axis=1)
-            rise = np.arcsin(np.clip(vertical/np.linalg.norm(base), -1, 1)) - np.arcsin(base[1]/np.linalg.norm(base))
-            blade = np.clip(blade-rise, -.2, .77)
-            candidate = pivot(collar, ac, R.from_euler('z', sign*blade[:, None]).as_matrix())
-            m = f['scapula'+tag] = seat_blade(chest, candidate, ac, sign, scale)
+            # Small clavicular swing about SC positions the blade on the ribs.
+            deg = np.degrees(elevation)
+            u = np.minimum(deg/30, 1)
+            # Smooth SC protraction keeps the fixed-length clavicle and
+            # registered blade adjacent to the rib cage on the default rig.
+            w = np.clip((deg-30)/65, 0, 1)
+            yaw = -sign*9.8*(1-w*w*(3-2*w))*u*u*(3-2*u)
+            swing = R.from_euler('y', yaw[:,None],degrees=True).as_matrix()
+            collar = f['clavicle'+tag] = pivot(chest, joints['clavicle'+tag],
+                swing @ (chest[:,:3,:3].transpose(0,2,1) @ collar[:,:3,:3]))
+            rot = blade_rotation(arm, elevation, sign)
+            m = f['scapula'+tag] = pivot(collar, ac,
+                collar[:,:3,:3].transpose(0,2,1) @ chest[:,:3,:3] @ rot)
         for index, segment, child in [(18, 'shoulder', 'elbow'), (20, 'elbow', 'wrist'),
                                       (22, 'wrist', 'hand')]:
             p = joints[segment+tag]

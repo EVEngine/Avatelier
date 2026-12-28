@@ -1,4 +1,4 @@
-"""Right scapulothoracic excursion relative to 30 degrees. No fitting."""
+"""Right scapulothoracic excursion relative to 30 degrees. Verify Henninger fit and score Ludewig separately."""
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
@@ -8,7 +8,7 @@ import subprocess
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 from audit import sweep
-from kinematics import bind, skeleton
+from kinematics import bind, skeleton, AXES
 
 ROOT = Path(__file__).parent
 CACHE = Path('build/study')
@@ -72,12 +72,24 @@ def main():
     j,parts,_ = bind(subprocess.check_output(['build/core/avatelier_motion','--bind-bones'],text=True))
     results = []
     for p,ref,subjects in curves():
-        _,pose = sweep({'Frontal':0,'Sagittal':90,'Scapular':35}[p])
+        plane = {'Frontal':0,'Sagittal':90,'Scapular':35}[p]
+        _,pose = sweep(plane)
+        # Only Henninger contributes to the least-squares rotation vector.
+        t = (GRID-30)/90
+        observations = np.array([r.as_rotvec(degrees=True) for r in subjects])
+        fitted = t @ observations.mean(axis=0) / (t @ t)
+        np.testing.assert_allclose(fitted, AXES[(0,35,90).index(plane)], atol=1e-7, rtol=0)
         f,_ = skeleton(j,pose[GRID],np.zeros((len(GRID),3)))
         model = excursion(R.from_matrix(f['scapula.R'][:,:3,:3]))
         mean = R.from_rotvec(np.mean([r.as_rotvec() for r in subjects],axis=0))
         errors = [np.rad2deg((model*r.inv()).magnitude()) for r in (ref,mean)]
-        print(p,len(subjects),[np.round([np.sqrt(np.mean(e[1:]**2)),e[-1]],2) for e in errors])
+        # Exclude the common zero so the baseline cannot lower the RMS.
+        rms = np.sqrt(np.mean(errors[0][1:]**2))
+        if not rms < 5:
+            raise AssertionError(f'{p} Ludewig RMS {rms:.3f} degrees')
+        individual = np.array([np.rad2deg((model*r.inv()).magnitude()) for r in subjects])
+        print(p, 'Ludewig RMS', round(rms,3), 'peak', round(errors[0].max(),3),
+              'Henninger pooled RMS', round(np.sqrt(np.mean(individual[:,1:]**2)),3))
         print([r.as_rotvec(degrees=True)[-1].round(1) for r in [model,ref,mean]])
         results.append((p,model,ref,subjects,errors,f,parts,j))
     return results
@@ -103,7 +115,7 @@ def report(rows):
             ax.fill_between(GRID,*np.percentile(values,[10,90],axis=0),color='#d8e8fa',label='Henninger 10–90%')
             for e,color,text in zip(errors,['#b94f24','#125795'],['Ludewig','Henninger']):
                 ax.plot(GRID,e,color=color,lw=2,label=text)
-            ax.set(xticks=[30,60,90,120],xlabel='抬臂角度 (°)',title=label,ylim=(0,55))
+            ax.set(xticks=[30,60,90,120],xlabel='抬臂角度 (°)',title=label,ylim=(0,22))
             ax.grid(alpha=.2)
             for x,a,b in zip(GRID,*errors):
                 writer.writerow([p,x,round(a,3),round(b,3)])
