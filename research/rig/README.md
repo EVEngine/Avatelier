@@ -8,10 +8,25 @@
 cmake -S . -B build/core -DAVATELIER_WITH_EVENGINE=OFF -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/core --target avatelier_motion motion_tests -j 4
 build/core/motion_tests
+python -m pip install --target build/tools --no-deps python-fcl==0.7.0.11
+export PYTHONPATH="$PWD/build/tools:$PYTHONPATH"
 python research/rig/verify.py -v
+python research/rig/audit.py
 python research/rig/compare.py
 OPENBLAS_NUM_THREADS=1 python research/rig/movie.py
 ```
+
+## 双侧肩部三角面接触
+
+[前后对照](contact.png) · [抬臂与旋转](contact.csv) · [其他动作](additional.csv)
+
+movie.py 和 tissue.py 现在都在基础运动学之后调用 contact.resolve。compare.py 和 surface.py 仍保留较早的对照实验。下文中的旧图和旧测试只描述基础解。原生 C++ 运动求解器没有引入 FCL 依赖。
+
+在默认显示骨上，先保持骨头形状不变，绕肘部调整肱骨模板 1.5°，绕胸锁点调整锁骨模板 4.2°，左右镜像。角度为本模板的试验参数。在肩胛坐标系中，根据最近三角面法线迭代投影，对肩盂代理区设置 1.7 mm 目标距离，对其余骨面保留安全余量。肩盂代理区是相对肩中心按位置选取的肩胛三角面子集，未经医学分割。所有阈值都是工程参数。平移整个上肢以维持肘、腕和手指的连接，不再强制肱骨与肩胛骨上的肩中心标记重合。平滑结果逐帧重新检查。超出可行范围会报错。
+
+audit.py 以 1° 步长检查 0–180° 外展、35° 斜向上举和前举，五种外展高度下的 ±75° 轴向旋转，以及 60° 后伸、30° 内收和 90° 高度下从侧向前水平扫过 130°。此外检查六秒动作的 361 帧。CSV 每行一个单肩样本，angle 为扫描角度或 exercise 的帧号。H、S、C 分别代表肱骨、肩胛骨和锁骨。input 列记录修正前的三角面相交；修正后任一对相交或距离越界均会终止测试。
+
+本次 3,764 个单肩样本中三对骨面均未检出相交。肱骨与肩胛骨最小距离范围 0.65–1.89 mm，肩盂代理区 1.31–2.03 mm。整条手臂平移最大 12.81 mm，六秒回放内最大 7.63 mm。手部绝对目标可能因此改变。未检验所有复合姿态或连续帧之间的相交，也未验证真实软骨间距。模板刚性调整只作用于显示网格，肌肉求解使用修正后运动帧及原生代理骨，肌腱附着和代理骨仍需另行配准。
 
 ## 恢复范围
 

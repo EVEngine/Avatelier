@@ -5,6 +5,7 @@ import tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 from compare import raster, render
+from contact import resolve
 from kinematics import bind, exercise, skeleton
 
 
@@ -13,6 +14,7 @@ def main():
     j, parts, credits = bind(subprocess.check_output([exe, '--bind-bones'], text=True))
     pose, fps, trans = exercise(j)
     frames, _ = skeleton(j, pose, trans)
+    parts, frames = resolve(j, parts, frames)
     folder = Path(__file__).parent
     font = ImageFont.truetype('DejaVuSans.ttf', 20)
     cmd = ['ffmpeg', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',

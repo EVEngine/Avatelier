@@ -7,13 +7,28 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 from PIL import Image, ImageDraw, ImageFont
 
-from kinematics import apply, bind, skeleton
+from kinematics import apply, bind, exercise, skeleton
 from contact import Shoulder, resolve, intersects, distance
 from compare import raster, render
 
 
 def sweep(plane, elevation=None):
-    if elevation is None:
+    if plane == 'extension':
+        angles = np.arange(61)
+        lift = np.deg2rad(angles)
+        plane = -90
+        twist = np.full(len(angles),90)
+    elif plane == 'horizontal':
+        angles = np.arange(131)
+        lift = np.full(len(angles), np.pi/2)
+        plane = angles[:,None]
+        twist = -angles
+    elif plane == 'adduction':
+        angles = np.arange(0,-31,-1)
+        lift = np.deg2rad(angles)
+        plane = 0
+        twist = np.zeros(len(angles))
+    elif elevation is None:
         angles = np.arange(181)
         lift = np.deg2rad(angles)
         twist = np.full(len(angles), -plane)
@@ -54,8 +69,13 @@ def compare(j, parts, frames, corrected, output):
 
 
 def audit(j, parts, writer, plane, elevation=None):
-    angles,pose = sweep(plane,elevation)
-    frames,_ = skeleton(j,pose,np.zeros((len(pose),3)))
+    if plane == 'exercise':
+        pose, _, trans = exercise(j)
+        angles = np.arange(len(pose))
+    else:
+        angles,pose = sweep(plane,elevation)
+        trans = np.zeros((len(pose),3))
+    frames,_ = skeleton(j,pose,trans)
     meshes,solved = resolve(j,parts,frames)
     if plane == 0 and elevation is None:
         compare(j,parts,frames,(meshes,solved),Path(__file__).with_name('contact.png'))
@@ -85,11 +105,13 @@ def audit(j, parts, writer, plane, elevation=None):
 
 if __name__ == '__main__':
     joints,parts,_ = bind(subprocess.check_output(['build/core/avatelier_motion','--bind-bones'],text=True))
-    with Path(__file__).with_name('contact.csv').open('w',newline='') as log:
-        writer = csv.writer(log,lineterminator='\n')
-        writer.writerow(['plane','fixed_lift','side','angle','input_HS_hit','input_HC_hit','input_SC_hit',
-                         'HS_mm','HC_mm','SC_mm','socket_mm','shift_mm','step_mm'])
-        for plane in (0,35,90):
-            audit(joints,parts,writer,plane)
-        for lift in (0,45,90,135,180):
-            audit(joints,parts,writer,0,lift)
+    for filename, tests in [
+        ('contact.csv', [(k,None) for k in (0,35,90)] + [(0,k) for k in (0,45,90,135,180)]),
+        ('additional.csv', [(k,None) for k in ('extension','horizontal','adduction','exercise')])
+    ]:
+        with Path(__file__).with_name(filename).open('w',newline='') as log:
+            writer = csv.writer(log,lineterminator='\n')
+            writer.writerow(['plane','fixed_lift','side','angle','input_HS_hit','input_HC_hit','input_SC_hit',
+                             'HS_mm','HC_mm','SC_mm','socket_mm','shift_mm','step_mm'])
+            for plane,lift in tests:
+                audit(joints,parts,writer,plane,lift)

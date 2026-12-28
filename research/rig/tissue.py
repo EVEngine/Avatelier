@@ -2,6 +2,7 @@
 import subprocess
 import numpy as np
 from kinematics import bind, exercise, skeleton
+from contact import resolve
 
 
 def sample(process, frames, i, drive):
@@ -37,6 +38,7 @@ def inputs():
     joints, bones, credits = bind(obj)
     pose, fps, trans = exercise(joints)
     frames, _ = skeleton(joints,pose,trans)
+    bones, frames = resolve(joints, bones, frames)
     return bones, frames, credits
 
 
