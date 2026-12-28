@@ -8,7 +8,7 @@ from scipy.spatial.transform import Rotation
 from PIL import Image, ImageDraw, ImageFont
 
 from kinematics import apply, bind, exercise, skeleton
-from contact import Shoulder, resolve, intersects, distance
+from contact import Shoulder, resolve, intersects, distance, model, fcl
 from compare import raster, render
 
 
@@ -79,6 +79,10 @@ def audit(j, parts, writer, plane, elevation=None):
     meshes,solved = resolve(j,parts,frames)
     if plane == 0 and elevation is None:
         compare(j,parts,frames,(meshes,solved),Path(__file__).with_name('contact.png'))
+    ribs = [(v,t) for name,_,v,t,_ in meshes if name.startswith('rib')]
+    offsets = np.cumsum([0]+[len(v) for v,_ in ribs])
+    thorax = model(1000*np.vstack([v for v,_ in ribs]),
+                   np.vstack([t+i for (_,t),i in zip(ribs,offsets)]))
     for side in ('.L','.R'):
         check = Shoulder(j,meshes,side)
         before = Shoulder(j,parts,side)
@@ -90,6 +94,11 @@ def audit(j, parts, writer, plane, elevation=None):
         for i,angle in enumerate(angles):
             check.place(solved,i)
             before.place(frames,i)
+            rel = np.linalg.inv(solved['scapula'+side][i]) @ solved['upper_chest'][i]
+            thorax.setTransform(fcl.Transform(rel[:3,:3],1000*rel[:3,3]-check.origin))
+            rib_gap = distance(check.blade,thorax)[0]
+            if rib_gap <= 0 or intersects(check.blade,thorax):
+                raise AssertionError(('rib', plane,elevation,side,angle,rib_gap))
             def pairs(s):
                 return [(s.arm,s.blade),(s.arm,s.collar),(s.blade,s.collar)]
             hits = [int(intersects(a,b)) for a,b in pairs(before)]
@@ -99,7 +108,7 @@ def audit(j, parts, writer, plane, elevation=None):
                 raise AssertionError((plane,elevation,side,angle,gap,socket))
             shift = np.linalg.norm(delta[i])
             step = np.linalg.norm(delta[i]-delta[max(0,i-1)])
-            writer.writerow([plane,elevation,side,angle,*hits,*np.round([*gap,socket,shift,step],5)])
+            writer.writerow([plane,elevation,side,angle,*hits,*np.round([*gap,socket,shift,step,rib_gap],5)])
     print('passed',plane,elevation,len(angles)*2,flush=True)
 
 
@@ -112,6 +121,6 @@ if __name__ == '__main__':
         with Path(__file__).with_name(filename).open('w',newline='') as log:
             writer = csv.writer(log,lineterminator='\n')
             writer.writerow(['plane','fixed_lift','side','angle','input_HS_hit','input_HC_hit','input_SC_hit',
-                             'HS_mm','HC_mm','SC_mm','socket_mm','shift_mm','step_mm'])
+                             'HS_mm','HC_mm','SC_mm','socket_mm','shift_mm','step_mm','rib_mm'])
             for plane,lift in tests:
                 audit(joints,parts,writer,plane,lift)
