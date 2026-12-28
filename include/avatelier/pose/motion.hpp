@@ -100,6 +100,8 @@ class MotionRig
     /// skin and anatomy consistent with that recipe.
     /// @param recipe Body proportions and anatomy defining the rig.
     explicit MotionRig(const BodyRecipe &recipe);
+    /// Return the rigid frame used by geometry for a named display bone.
+    static std::string bone_frame(const std::string &name);
     /// Borrow the channel ranges supported by this rig. Use these names when setting pose values or
     /// selecting free axes.
     /// @return Borrowed per-channel limits for this rig.

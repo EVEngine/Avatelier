@@ -1638,6 +1638,10 @@ struct MotionRig::Data
     }
     MotionResult fk(const Channels &, std::map<std::pair<S, double>, ShoulderPose> &, bool preview = false) const;
 };
+S MotionRig::bone_frame(const S &name)
+{
+    return owner(name);
+}
 MotionRig::MotionRig(const BodyRecipe &r) : data(std::make_shared<Data>(r))
 {
 }

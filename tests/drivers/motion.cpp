@@ -8,8 +8,11 @@ try
 {
     MotionRig rig({});
     MotionRequest r;
+    const bool bind = argc == 2 && std::string(argv[1]) == "--bind-bones";
+    if (bind)
+        r.automatic = AutoContact::off;
     bool display = true, anatomy = false;
-    for (int i = 1; i < argc; i++)
+    for (int i = 1; !bind && i < argc; i++)
     {
         std::string arg = argv[i];
         auto eq = arg.find('=');
@@ -40,7 +43,7 @@ try
         }
         else
             throw std::invalid_argument(
-                "usage: avatelier_motion [--collision] [--anatomy] [--stand] [--contact] [--audit] [axis=value ...]");
+                "usage: avatelier_motion --bind-bones | avatelier_motion [--collision] [--anatomy] [--stand] [--contact] [--audit] [axis=value ...]");
     }
     auto o = rig.solve(r);
     std::cerr << "support error mm " << o.floor_error_mm << " balance error mm " << o.imbalance_mm
@@ -55,10 +58,16 @@ try
                  "bones), CC BY 4.0 (additional models)\n"
                  "# https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html\n"
                  "# OpenEar ZETA, Sieber et al. CC BY 4.0 https://doi.org/10.5281/zenodo.1473724 ; Mint coccyx CC0\n";
+    if (bind)
+        for (const auto &j : o.skeleton.joints)
+            std::cout << "# joint " << j.name << ' ' << .001 * j.world_mm.x << ' ' << .001 * j.world_mm.y
+                      << ' ' << .001 * j.world_mm.z << '\n';
     unsigned base = 1;
     for (auto &m : rig.geometry(o, display))
         if (anatomy || m.tissue == Tissue::bone)
         {
+            if (bind)
+                std::cout << "# frame " << MotionRig::bone_frame(m.name) << '\n';
             std::cout << "o " << m.name << '\n';
             for (size_t i = 0; i < m.xyz.size(); i += 3)
                 std::cout << "v " << m.xyz[i] << " " << m.xyz[i + 1] << " " << m.xyz[i + 2] << '\n';
