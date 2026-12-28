@@ -1,0 +1,692 @@
+--- a/include/avatelier/pose/motion.hpp
++++ b/include/avatelier/pose/motion.hpp
+@@ -99,7 +99,11 @@
+     /// Prepare a reusable bind skeleton and motion constraints for the supplied recipe. Keep downstream
+     /// skin and anatomy consistent with that recipe.
+     /// @param recipe Body proportions and anatomy defining the rig.
++    enum class CostalOrigin { Proxy, Display };
+     explicit MotionRig(const BodyRecipe &recipe);
++    /// Experimental display-rib attachment for serratus. Changes the bind
++    /// mesh, so use this same rig for both reference volumes and replay.
++    MotionRig(const BodyRecipe &recipe, CostalOrigin costal);
+     /// Borrow the channel ranges supported by this rig. Use these names when setting pose values or
+     /// selecting free axes.
+     /// @return Borrowed per-channel limits for this rig.
+@@ -113,6 +117,8 @@
+     /// @return Solved pose and diagnostics. Use skin() to obtain the posed character.
+     /// @note Known channels are clamped to their axis limits. Balance requires a planted foot.
+     /// @throws std::invalid_argument For unknown channels, invalid goals or support, or more than 200 iterations.
++    /// Posterior teres major pulley on the requested scapular frame in bind millimetres.
++    PointMm teres_guide(const std::string &frame) const;
+     MotionResult solve(const MotionRequest &request = {}) const;
+     /// Generate posed anatomical parts. Select display geometry for visualization or collision geometry
+     /// for contact analysis.
+--- a/src/body/arm_profiles.hpp
++++ b/src/body/arm_profiles.hpp
+@@ -3,6 +3,10 @@
+ #include <array>
+ namespace avatelier::detail
+ {
++// Medial separation from the short biceps head at the six loft sections
++// in template mm. The pose solver releases this bias as the heads diverge.
++inline constexpr std::array coracobrachialis_medial{1.3, 3.8, 2.7, 1.6, .2, 0.};
++
+ inline auto arm_profiles(PointMm glenoid, PointMm elbow, PointMm coracoid, PointMm lower, PointMm lateral,
+                          PointMm front, double scale)
+ {
+--- a/src/body/body_layers.hpp
++++ b/src/body/body_layers.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ #include "avatelier/body/slide.hpp"
+ #include <span>
++namespace avatelier { class TissueField; }
+ namespace avatelier::detail
+ {
+ // Shared pressure, volume flux and inner/outer tangential transport. Positions in m, displacements in mm.
+--- a/src/body/body_muscles.cpp
++++ b/src/body/body_muscles.cpp
+@@ -374,6 +374,40 @@
+                 fitted.positions[i] = {float(.001 * q.x), float(.001 * q.y), float(.001 * q.z)};
+             }
+     }
++    if (jointSupport)
++    {
++        // A folded knee can have nearly degenerate triangles. Reduce
++        // support only on the affected faces, preserving nearby clearance.
++        for (int pass = 0; pass < 24; ++pass)
++        {
++            bool valid = true;
++            for (auto f : posed.triangles)
++            {
++                auto [i, j, k] = f;
++                if (!(lift[i] + lift[j] + lift[k]))
++                    continue;
++                auto normal = [&](const Character &mesh) {
++                    auto a = point(mesh.positions[i]);
++                    return cross(point(mesh.positions[j]) - a, point(mesh.positions[k]) - a);
++                };
++                auto n = normal(posed);
++                if (dot(n, normal(fitted)) >= .25 * dot(n, n))
++                    continue;
++                valid = false;
++                for (auto id : f)
++                {
++                    lift[id] *= .5;
++                    auto q = point(posed.positions[id]) + axes[id] * lift[id];
++                    fitted.positions[id] = {float(.001 * q.x), float(.001 * q.y), float(.001 * q.z)};
++                }
++            }
++            if (valid)
++                return;
++        }
++        fitted.positions = posed.positions;
++        std::fill(lift.begin(), lift.end(), 0.);
++        return;
++    }
+     // Reject a connected correction as a unit instead of clipping
+     // isolated vertices and leaving a discontinuity around a deep cut.
+     std::vector<size_t> parent(lift.size());
+@@ -648,7 +682,16 @@
+                 active.push_back(before[b.index]);
+         TissueField rest(active);
+         auto point = [](Vec3 p) { return P{1000. * p[0], 1000. * p[1], 1000. * p[2]}; };
+-        calibrate(posed, fitted, rest, result.fit_mm);
++        if (envelope)
++        {
++            auto supported = fitted;
++            std::fill(result.fit_mm.begin(), result.fit_mm.end(), 0.);
++            calibrate(supported, fitted, rest, result.fit_mm);
++            for (size_t i = 0; i < result.fit_mm.size(); ++i)
++                result.fit_mm[i] = len(point(fitted.positions[i]) - point(posed.positions[i]));
++        }
++        else
++            calibrate(posed, fitted, rest, result.fit_mm);
+         auto &lift = result.fit_mm;
+         // Predictor/corrector: compressed pads push the adjacent moving surface back.
+         auto pad = detail::body_layers(fitted, before, result.muscles, result.fascia_slide_mm, result.skin_slide_mm);
+--- a/src/body/display_bones.cpp
++++ b/src/body/display_bones.cpp
+@@ -3,6 +3,7 @@
+ #include "proportions.hpp"
+ #include <algorithm>
+ #include <cmath>
++#include <initializer_list>
+ #include <map>
+ #include <set>
+ #include <stdexcept>
+@@ -248,4 +249,51 @@
+             result.push_back(std::move(p));
+     return result;
+ }
++
++void detail::fit_costal_origins(std::vector<AnatomyPart> &contact, std::vector<AnatomyPart> &display, double scale)
++{
++    // The coarse rib and the displayed lateral wall can differ by over
++    // 10 mm. Transfer the costal attachment and fade its displacement
++    // along the slip, keeping each cross section together.
++    for (auto &m : display)
++    {
++        constexpr std::string_view prefix = "serratus_anterior_";
++        if (!m.name.starts_with(prefix))
++            continue;
++        auto name = m.name.substr(prefix.size());
++        auto rib = std::find_if(display.begin(), display.end(), [&](const auto &b) { return b.name == name; });
++        if (rib == display.end())
++            continue;
++        int sign = name.ends_with(".L") ? 1 : -1;
++        auto start = point(m, 0, sign);
++        auto axis = point(m, m.xyz.size() - 3, sign) - start;
++        auto dot = [](P a, P b) { return a.x*b.x + a.y*b.y + a.z*b.z; };
++        auto hint = start + P{15 * scale, 0, 0};
++        double best = 1e30;
++        P delta{};
++        for (size_t i = 0; i < rib->xyz.size(); i += 3)
++        {
++            auto q = point(*rib, i, sign);
++            auto d = q - hint;
++            if (dot(d, d) < best)
++            {
++                best = dot(d, d);
++                delta = q - start;
++            }
++        }
++        for (size_t i = 0; i < m.xyz.size(); i += 3)
++        {
++            auto q = point(m, i, sign);
++            double t = std::clamp(dot(q - start, axis) / dot(axis, axis) * 2, 0., 1.);
++            q = q + delta * (1 - t*t*(3 - 2*t));
++            m.xyz[i] = float(sign * q.x * .001);
++            m.xyz[i+1] = float(q.y * .001);
++            m.xyz[i+2] = float(q.z * .001);
++        }
++        detail::ContactSurface(*rib, 0).separate(m, .0006 * scale, sign);
++        for (auto &proxy : contact)
++            if (proxy.name == m.name)
++                proxy.xyz = m.xyz;
++    }
++}
+ } // namespace avatelier
+--- a/src/body/geometry.cpp
++++ b/src/body/geometry.cpp
+@@ -10,6 +10,7 @@
+ #include "reference_tables.hpp"
+ #include "sheet_reference.hpp"
+ #include <algorithm>
++#include <array>
+ #include <cmath>
+ #include <numbers>
+ #include <stdexcept>
+@@ -709,6 +710,10 @@
+             false);
+         auto root = local("scapular_spine", offset(g.medial, 22, -6, -5));
+         auto distal = local("scapular_spine", offset(g.medial, 42, -15, 3));
++        // Seat the upper fibres on the lateral clavicle, just medial
++        // to the AC rim. Follow the sloping superior surface between rings.
++        auto superior = [&](double t) { return local("clavicle", offset(clav(t), 0, 16, -14)); };
++        auto trapInsertion = add(superior(.96), sub(superior(.8), superior(.96)), .28);
+         fan("trapezius", {"upper", "middle", "lower"},
+             {{{surface("skull", offset(pos("head"), 9, 8, -70)), local("clavicle", offset(clav(.96), 0, 16, -14)), 12,
+                58, 12},
+@@ -903,6 +908,16 @@
+                 }
+                 shiftSection(parts.back(), 2, offset({}, .35, .2, .9), unit(sub(end, h.origin)));
+             }
++            if (key == "coracobrachialis")
++            {
++                // The conjoint tendon divides below the coracoid. Keep the
++                // medial belly clear of the short head without moving either
++                // attachment or changing the axial spacing of the sections.
++                const auto direction = unit(sub(end, h.origin));
++                const auto &medial = detail::coracobrachialis_medial;
++                for (size_t ring = 0; ring < medial.size(); ++ring)
++                    shiftSection(parts.back(), ring, offset({}, -medial[ring], 0, 0), direction);
++            }
+             parts.back().group = group;
+         }
+         cord("triceps_tendon", extensor, local("ulna", offset(arm.elbow, -10, 5, -12)), 6);
+@@ -929,8 +944,34 @@
+         muscle("piriformis", offset(pelvis, 22, -26, -57), onFemur("piriformis"), 13, 10);
+         muscle("obturator_internus", offset(pelvis, 42, -65, -14), onFemur("obturator_internus"), 11, 9);
+         muscle("quadratus_femoris", offset(pelvis, 53, -85, -43), onFemur("quadratus_femoris"), 12, 8);
+-        muscle("psoas_major", offset(pos("lumbar"), 25, 21, 2), onFemur("psoas_major"), 17, 14);
+-        muscle("iliacus", crest(102, 33), onFemur("iliacus"), 23, 13);
++        // Bind the two bellies on distinct paths anterior to the hip socket.
++        // Landmarks are lateral/anterior offsets from the hip in template mm.
++        using HipPath = std::array<std::pair<double, double>, 6>;
++        auto hipFlexor = [&](const char *name, PointMm origin, double width, double depth, const HipPath &path) {
++            auto insertion = onFemur(name);
++            muscle(name, origin, insertion, width, depth);
++            auto axis = unit(sub(insertion, origin));
++            auto &part = parts.back();
++            for (int ring = 0; ring < 6; ++ring)
++            {
++                PointMm centre{};
++                for (int i = 3 + 72 * ring; i < 75 + 72 * ring; i += 3)
++                    centre = add(centre, {part.xyz[i], part.xyz[i + 1], part.xyz[i + 2]}, 1000. / 24);
++                auto [lateral, anterior] = path[ring];
++                auto shift = sub(offset(at("hip"), lateral, 0, anterior), centre);
++                // Preserve the axial station and volume even for an oblique
++                // fibre. For nearly horizontal fibres use planar projection.
++                if (std::abs(axis.y) > .25)
++                    shift.y = -(shift.x * axis.x + shift.z * axis.z) / axis.y;
++                else
++                    shift.y = 0;
++                shiftSection(part, ring, shift, axis);
++            }
++        };
++        hipFlexor("psoas_major", offset(pos("lumbar"), 25, 21, 2), 17, 14,
++                  {{{-61, 7}, {-46, 18}, {-31, 39}, {-24, 50}, {-18, 37}, {-10, -24}}});
++        hipFlexor("iliacus", crest(102, 33), 23, 13,
++                  {{{20, 29}, {3, 42}, {5, 49}, {5, 46}, {0, 34}, {-4, -24}}});
+         auto tract = offset(thigh(.27, 8), 49, 0, 0);
+         muscle("tensor_fasciae_latae", crest(119, 37), tract, 16, 14);
+         cord("iliotibial_tract", tract, offset(knee, 34, -17, 3), 9);
+--- a/src/body/slide.cpp
++++ b/src/body/slide.cpp
+@@ -255,6 +255,51 @@
+             }
+         }
+     }
++    // A tangent to the skin can point inward relative to a nearby bone.
++    // Backtrack the tangential component without reducing normal support.
++    if (bones && outerSlide)
++        for (size_t i = 0; i < count; ++i)
++        {
++            auto &v = (*outerSlide)[i];
++            if (dot(v, v) < 1.e-8)
++                continue;
++            auto p = add(posed.positions[i], posed.normals[i], .001 * shift[i]);
++            for (int step = 0; step < 12; ++step)
++            {
++                PointMm q{1000. * p[0] + v[0], 1000. * p[1] + v[1], 1000. * p[2] + v[2]};
++                if (bones->sample(q, .01).distance_mm >= 0)
++                    break;
++                v = add({}, v, .5);
++            }
++        }
++    // Limit only the affected slide patch when a crease would reverse
++    // against the transported material normal. Leave distant regions free.
++    if (outerSlide && bind)
++        for (int pass = 0; pass < 12; ++pass)
++        {
++            bool changed = false;
++            auto position = [&](size_t i, bool moved) {
++                auto p = add(posed.positions[i], posed.normals[i], .001 * shift[i]);
++                return moved ? add(p, (*outerSlide)[i], .001) : p;
++            };
++            for (auto [i, j, k] : posed.triangles)
++            {
++                auto n = add(add(posed.normals[i], posed.normals[j]), posed.normals[k]);
++                auto area = [&](bool moved) {
++                    auto a = position(i, moved);
++                    auto u = add(position(j, moved), a, -1), v = add(position(k, moved), a, -1);
++                    return dot(n, Vec3{u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]});
++                };
++                double base = area(false);
++                if (area(true) * base >= .05 * base * base)
++                    continue;
++                for (auto id : {i, j, k})
++                    (*outerSlide)[id] = add({}, (*outerSlide)[id], .5);
++                changed = true;
++            }
++            if (!changed)
++                break;
++        }
+     // Backtrack both layers together so the outer surface retains its winding.
+     double gain = 1;
+     for (;; gain *= .5)
+--- a/src/pose/motion.cpp
++++ b/src/pose/motion.cpp
+@@ -190,6 +190,8 @@
+     BodyRecipe recipe;
+     Skeleton rig;
+     std::vector<AnatomyPart> contact, display;
++    std::map<S, P> teresGuides;
++    std::map<S, std::vector<P>> bladeBed;
+     std::map<S, MotionAxis> limits;
+     std::map<S, size_t> index;
+     std::map<S, std::pair<S, S>> anchors;
+@@ -1244,6 +1246,7 @@
+         auto axis = unit(pos(m, m.xyz.size() - 3) - pos(m, 0));
+         auto box = bounds(m);
+         bool trap = m.name.starts_with("trapezius_");
++        bool teres = m.name.starts_with("teres_major.");
+         bool routed = cuff(m.name) || biceps(m.name);
+         bool refine = routed || m.name.starts_with("elbow_tendon.") || m.name.starts_with("deltoid_") ||
+                       m.name.starts_with("teres_major.");
+@@ -1377,6 +1380,23 @@
+             engagement = std::clamp(
+                 norm(localEnd - pos(rest, rest.xyz.size() - 3)) / (scale * (biceps(m.name) ? 55 : 18)), 0., 1.);
+         }
++        double contactWeight = 0;
++        if (teres)
++        {
++            // The collision blade is narrower than the display inferior angle.
++            // Route the proximal belly around the posterior lip as the humerus
++            // rises relative to the scapula. Keep the attachment poles fixed.
++            auto name = "scapula" + m.name.substr(m.name.size() - 2);
++            auto &frame = o.frames.at(name);
++            auto &guidePoint = teresGuides.at(name);
++            auto excursion = inverse(frame, finish) - pos(rest, rest.xyz.size() - 3);
++            double travel = std::clamp(norm(excursion) / (8 * scale), 0., 1.);
++            contactWeight = travel * travel * (3 - 2 * travel);
++            double rise = excursion.y / scale;
++            double u = std::clamp(rise / 60., 0., 1.);
++            engagement = u*u*(3-2*u);
++            eye = {frame.apply(guidePoint), .13};
++        }
+         for (size_t start = 3; start + 72 < m.xyz.size(); start += 72)
+         {
+             P shift{};
+@@ -1396,6 +1416,9 @@
+                         if (-hit.distance_mm <= worst + .05)
+                             continue;
+                         double allowance = routed ? std::max(0., 1. - engagement * 4) : 1.;
++                        // The straight bind loft crosses the pelvis and femur.
++                        if (iliopsoas)
++                            allowance = 0.;
+                         double d =
+                             -hit.distance_mm + allowance * std::min(0., b.field.sample(pos(rest, j), .001).distance_mm);
+                         if (d > worst)
+@@ -1409,6 +1432,33 @@
+                 return worst;
+             };
+             P preferred{};
++            if (iliopsoas)
++            {
++                // Bias each ring towards the anterior pelvic brim rather
++                // than letting the nearest exit flip across the hip socket.
++                auto tag = m.name.substr(m.name.size() - 2);
++                auto hip = rig.at("hip" + tag).world_mm;
++                double medial = tag == ".L" ? -9 : 9;
++                double offset = m.name.starts_with("iliacus.") ? 3 : 0;
++                auto brim = o.frames.at("pelvis").apply(hip + P{medial, 50, 46 + offset} * scale);
++                auto front = o.frames.at("hip" + tag).apply(hip + P{medial, -48, 22 + offset} * scale);
++                P centre{};
++                for (size_t k = start; k < start + 72; k += 3)
++                    centre = centre + pos(m, k) * (1. / 24);
++                auto along = [&](P a, P b) {
++                    auto delta = b - a;
++                    double run = dot(delta, axis);
++                    return a + delta * std::clamp(dot(centre - a, axis) / std::max(1., run), 0., 1.);
++                };
++                auto target = dot(centre - brim, axis) < 0 ? along(begin, brim) : along(brim, front);
++                // Return medially before the insertion. Sending the last
++                // ring to the anterior guide leaves a long flat end cap.
++                if (start + 144 >= m.xyz.size())
++                    target = o.frames.at("hip" + tag).apply(hip + P{medial, -51, -24} * scale);
++                auto pull = target - centre;
++                preferred = pull - axis * dot(pull, axis);
++                shift = preferred;
++            }
+             if (engagement > 0)
+             {
+                 P centre{};
+@@ -1416,6 +1466,8 @@
+                     centre = centre + pos(m, k) * (1. / 24);
+                 double t = std::clamp(dot(centre - begin, axis) / norm(finish - begin), 0., 1.);
+                 double influence = std::min(t / eye.station, (1 - t) / (1 - eye.station));
++                if (teres && t > eye.station)
++                    influence = std::max(0., (.55-t)/(.55-eye.station));
+                 auto pull = eye.centre - centre;
+                 preferred = (pull - axis * dot(pull, axis)) * (influence * engagement);
+                 if (norm(preferred) > 30 * scale)
+@@ -1440,7 +1492,45 @@
+             }
+             // A deeply embedded section can straddle both sides of a bone.
+             // Search the section plane when opposing normals trap the local step.
+-            if (refine && d > .06)
++            if (iliopsoas)
++            {
++                auto delta = shift - preferred;
++                if (norm(delta) > 8 * scale)
++                    shift = preferred + unit(delta) * (8 * scale);
++                // Evaluate clearance at the blended section. Blending after
++                // testing would pull the corrected ring back into the bone.
++                shift = shift * hipWeight;
++                auto &pelvis = o.frames.at("pelvis");
++                auto tag = m.name.substr(m.name.size() - 2);
++                double side = tag == ".L" ? 1 : -1;
++                auto hip = rig.at("hip" + tag).world_mm;
++                P centre{};
++                for (size_t k = start; k < start + 72; k += 3)
++                    centre = centre + pos(m, k) * (1. / 24);
++                auto local = (inverse(pelvis, centre + shift) - hip) * (1 / scale);
++                double weight = scale * hipWeight;
++                bool iliacus = m.name.starts_with("iliacus.");
++                if (start < 3 + 2 * 72)
++                {
++                    // Keep the proximal belly medial to the iliac wing.
++                    double limit = start == 3 ? 20 : 3;
++                    if (iliacus)
++                        shift = shift - pelvis.x * (side * weight * std::max(0., side * local.x - limit));
++                }
++                else if (start + 144 < m.xyz.size())
++                {
++                    // The hip socket lies anterior to the straight brim-to-neck
++                    // chord in extension. Taper clearance towards the shaft.
++                    double clearance = (iliacus ? 43 : 36) - .018 * local.y * local.y;
++                    shift = shift + pelvis.z * (weight * std::max(0., clearance - local.z));
++                }
++                else
++                {
++                    // Stay on the femoral side of the posterior rim.
++                    shift = shift + pelvis.x * (side * weight * std::max(0., -6 - side * local.x));
++                }
++            }
++            else if (refine && d > .06)
+             {
+                 // Constrain axial motion, then slide tangentially towards the
+                 // eyelet while keeping the entire ring outside each surface.
+@@ -1494,6 +1584,29 @@
+                     }
+                 }
+             }
++            if (contactWeight > 0 && start < 3 + 7 * 72)
++            {
++                // Preserve cross sections. Estimate the posterior envelope of
++                // the displayed blade with a compact parabolic neighbourhood.
++                auto name = "scapula" + m.name.substr(m.name.size() - 2);
++                auto &blade = o.frames.at(name);
++                auto &bed = bladeBed.at(name);
++                auto back = vectorOf(blade, P{0, 0, -1});
++                auto transverse = back - axis * dot(axis, back);
++                double lift = 0;
++                for (size_t j = start; j < start + 72; j += 3)
++                {
++                    auto p = inverse(blade, pos(m, j) + shift);
++                    for (auto b : bed)
++                    {
++                        auto r = p - b;
++                        double radial = (r.x*r.x + r.y*r.y) / (12 * scale);
++                        lift = std::max(lift, r.z + 2.5 * scale - radial);
++                    }
++                }
++                double taper = contactWeight * std::min(1., (8 - double((start - 3) / 72)) / 2.);
++                shift = shift + transverse * (taper * std::min(24 * scale, lift / std::max(.25, dot(back, transverse))));
++            }
+             if (norm(shift) > 0)
+                 for (size_t j = start; j < start + 72; j += 3)
+                 {
+@@ -1504,12 +1617,28 @@
+         }
+     }
+     double scale;
+-    explicit Data(BodyRecipe r)
++    Data(BodyRecipe r, CostalOrigin costal)
+         : recipe(r), contact(anatomy_geometry(r)), display(display_anatomy_geometry(r)),
+           scale(r.dimensions.height_mm / 1750.)
+     {
+         r.finger_joints = r.toe_joints = true;
+         rig = evaluate_body(r).skeleton;
++        for (const auto &part : display)
++            if (part.name == "scapula.R" || part.name == "scapula.L")
++            {
++                auto tip = pos(part, 0);
++                for (size_t i=3; i<part.xyz.size(); i+=3)
++                    if (auto p=pos(part, i); p.y < tip.y)
++                        tip = p;
++                teresGuides.emplace(part.name, tip + P{0, 8, -26} * scale);
++                auto &bed = bladeBed[part.name];
++                for (size_t i = 0; i < part.xyz.size(); i += 3)
++                {
++                    P v = pos(part, i);
++                    if (v.y < tip.y + 85 * scale)
++                        bed.push_back(v);
++                }
++            }
+         for (S a : {"x", "y", "z"})
+             limits["root." + a] = {-1e5, 1e5};
+         for (S a : {"pitch", "roll", "yaw"})
+@@ -1638,7 +1767,10 @@
+     }
+     MotionResult fk(const Channels &, std::map<std::pair<S, double>, ShoulderPose> &, bool preview = false) const;
+ };
+-MotionRig::MotionRig(const BodyRecipe &r) : data(std::make_shared<Data>(r))
++MotionRig::MotionRig(const BodyRecipe &r) : MotionRig(r, CostalOrigin::Proxy)
++{
++}
++MotionRig::MotionRig(const BodyRecipe &r, CostalOrigin costal) : data(std::make_shared<Data>(r, costal))
+ {
+ }
+ const std::map<S, MotionAxis> &MotionRig::axes() const
+@@ -1766,6 +1898,10 @@
+ std::pair<std::string, std::string> MotionRig::attachment_frames(const std::string &name) const
+ {
+     return data->anchors.at(name);
++}
++PointMm MotionRig::teres_guide(const std::string &frame) const
++{
++    return data->teresGuides.at(frame);
+ }
+ MotionResult MotionRig::solve(const MotionRequest &r) const
+ {
+@@ -2078,12 +2214,51 @@
+         }
+     return hits;
+ }
++namespace
++{
++// Compare the short head's proximal belly with the neighbouring centreline
++// before separation, so the correction cannot feed back into its own weight.
++void release_conjoint(AnatomyPart &coraco, const AnatomyPart &shortHead, P medial, double scale)
++{
++    constexpr size_t stride = 24 * 3;
++    const auto &offsets = detail::coracobrachialis_medial;
++    if (coraco.xyz.size() != 6 + offsets.size()*stride || shortHead.xyz.size() < 6 + 2*stride)
++        throw std::logic_error("incompatible conjoint tendon lofts");
++    auto centre = [](const AnatomyPart &mesh, size_t ring) {
++        P c{};
++        for (size_t i = 0; i < stride; i += 3)
++            c = c + pos(mesh, 3 + stride*ring + i);
++        return c * (1./24);
++    };
++    auto a = centre(coraco, 1) - medial * offsets[1];
++    auto line = centre(coraco, 2) - medial * offsets[2] - a;
++    auto delta = centre(shortHead, 1) - a;
++    double t = std::clamp(dot(delta, line) / std::max(1e-10, dot(line, line)), 0., 1.);
++    double gap = norm(delta - line*t) / scale;
++    // Leave the shared origin fixed. Ease off as the bellies separate
++    // beyond their combined radii, before the arm reaches overhead.
++    double u = std::clamp((gap - 18.) / 7., 0., 1.);
++    if (u <= 0)
++        return;
++    for (size_t j = 0; j < offsets.size(); ++j)
++    {
++        auto shift = medial * (.001 * offsets[j] * u*u*(3-2*u));
++        for (size_t k = 3 + j*stride; k < 3 + (j+1)*stride; k += 3)
++        {
++            coraco.xyz[k] -= float(shift.x);
++            coraco.xyz[k+1] -= float(shift.y);
++            coraco.xyz[k+2] -= float(shift.z);
++        }
++    }
++}
++}
+ std::vector<AnatomyPart> MotionRig::geometry(const MotionResult &o, bool display) const
+ {
+     auto result = display ? data->display : data->contact;
+     std::vector<Bounds> boxes;
+     for (auto &b : data->bones)
+         boxes.push_back(bounds(data->contact[b.id], o.frames.at(b.frame)));
++    P leftMedial{}, rightMedial{};
+     for (auto &m : result)
+     {
+         // Three bands share four attachment lines. Use the same boundary
+@@ -2140,6 +2315,13 @@
+             }
+             else
+                 len = 1;
++        }
++        if (m.name.starts_with("coracobrachialis."))
++        {
++            // Same transverse projection as shiftSection in geometry.cpp.
++            bool left = m.name.ends_with(".L");
++            auto medial = vectorOf(map, X - axis * axis.x) * (left ? -data->scale : data->scale);
++            (left ? leftMedial : rightMedial) = medial;
+         }
+         for (size_t i = 0; i < m.xyz.size(); i += 3)
+         {
+--- a/tests/drivers/gravity.cpp
++++ b/tests/drivers/gravity.cpp
+@@ -13,6 +13,21 @@
+     auto bind = build_character(recipe);
+     MotionRig rig(recipe);
+     GravityTissue tissue(bind);
++    // Contact proxies only supply positions, weights and thickness. The
++    // offsets-only path must not require the native skin or its normals.
++    {
++        auto proxy = bind;
++        proxy.normals.clear();
++        proxy.triangles.clear();
++        GravityTissue offsetsOnly(proxy);
++        std::vector<Vec3> offsets(proxy.positions.size());
++        offsetsOnly.offsets(offsets, {}, {}, 1. / 60);
++        bool moved = false;
++        for (auto d : offsets)
++            moved |= d[1] < 0;
++        if (!moved)
++            throw std::runtime_error("no proxy gravity");
++    }
+     std::cout << "pose,block,vertices,tets,dx_mm,dy_mm,dz_mm,volume_error,min_ratio,max_ratio" << std::endl;
+     const bool batch = argc == 3 && std::string_view(argv[1]) == "--simulate";
+     const bool models = batch && std::string_view(argv[2]) == "glb";
+--- a/tests/drivers/motion.cpp
++++ b/tests/drivers/motion.cpp
+@@ -6,14 +6,24 @@
+ int main(int argc, char **argv)
+ try
+ {
+-    MotionRig rig({});
++    const bool costal = argc > 1 && std::string(argv[1]) == "--costal-fit";
++    if (costal)
++    {
++        --argc;
++        ++argv;
++    }
++    MotionRig rig({}, costal ? MotionRig::CostalOrigin::Display : MotionRig::CostalOrigin::Proxy);
+     MotionRequest r;
+-    bool display = true, anatomy = false;
++    bool bindAnatomy = false, display = true, anatomy = false, bind = false;
+     for (int i = 1; i < argc; i++)
+     {
+         std::string arg = argv[i];
+         auto eq = arg.find('=');
+-        if (arg == "--anatomy")
++        if (arg == "--bind-anatomy")
++            bindAnatomy = true;
++        else if (arg == "--bind-bones")
++            bind = true;
++        else if (arg == "--anatomy")
+             anatomy = true;
+         else if (arg == "--collision")
+             display = false;
+@@ -40,7 +50,12 @@
+         }
+         else
+             throw std::invalid_argument(
+-                "usage: avatelier_motion [--collision] [--anatomy] [--stand] [--contact] [--audit] [axis=value ...]");
++                "usage: avatelier_motion [--bind-bones] [--collision] [--anatomy] [--stand] [--contact] [--audit] [axis=value ...]");
++    }
++    if (bind)
++    {
++        if (argc != 2) throw std::invalid_argument("--bind-bones takes no pose options");
++        r.automatic = AutoContact::off;
+     }
+     auto o = rig.solve(r);
+     std::cerr << "support error mm " << o.floor_error_mm << " balance error mm " << o.imbalance_mm
+@@ -55,10 +70,15 @@
+                  "bones), CC BY 4.0 (additional models)\n"
+                  "# https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html\n"
+                  "# OpenEar ZETA, Sieber et al. CC BY 4.0 https://doi.org/10.5281/zenodo.1473724 ; Mint coccyx CC0\n";
++    if (bind)
++        for (auto &j : o.skeleton.joints)
++            std::cout << "# joint " << j.name << ' ' << .001*j.world_mm.x << ' ' << .001*j.world_mm.y
++                      << ' ' << .001*j.world_mm.z << '\n';
+     unsigned base = 1;
+     for (auto &m : rig.geometry(o, display))
+         if (anatomy || m.tissue == Tissue::bone)
+         {
++            if (bind) std::cout << "# frame " << MotionRig::bone_frame(m.name) << '\n';
+             std::cout << "o " << m.name << '\n';
+             for (size_t i = 0; i < m.xyz.size(); i += 3)
+                 std::cout << "v " << m.xyz[i] << " " << m.xyz[i + 1] << " " << m.xyz[i + 2] << '\n';
+--- a/tests/motion.cpp
++++ b/tests/motion.cpp
+@@ -128,6 +128,15 @@
+             check(h.depth_mm - h.bind_mm < 5, "shoulder routing");
+     for (auto side : {std::string(".L"), std::string(".R")})
+     {
++        const auto &origin = get(bind, "triceps_long" + side).xyz;
++        const auto &rim = get(bind, "glenoid" + side).xyz;
++        bool onRim = false;
++        for (size_t i = 0; i < rim.size(); i += 3)
++            if (std::equal(origin.begin(), origin.begin() + 3, rim.begin() + i))
++                onRim = true;
++        check(onRim, "long head detached from glenoid");
++        check(rig.attachment_frames("triceps_long" + side).first == "scapula" + side,
++              "long head must follow the blade");
+         auto &tendon = get(a, "elbow_tendon" + side);
+         for (auto name : {"biceps_short", "biceps_long"})
+         {

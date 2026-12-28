@@ -14,3 +14,11 @@
 补充找回了[肩带联合求解设计](snapshots/docs/design/shoulder-coupling.md)、全身运动、地面接触和组织回放的早期快照。依赖版本仍不齐全。
 
 [costal.patch](costal.patch) 根据记录的文本修改重建了前锯肌肋骨附着实验。为适配 dev 的 4019a9b，补建了最小声明头文件并调整了构造函数中的插入位置。在该基线上通过 git apply --check，并在独立副本中用 g++ -std=c++20 -Iinclude -Isrc -Isrc/body -fsyntax-only 检查了补丁涉及的三个翻译单元。未链接或运行，也未进行视觉验证。该检查不覆盖 snapshots 中的其他 C++ 源码。
+
+## 第二次恢复
+
+[局部编辑重建](replay/) 在内存中按历史顺序还原可识别的文件复制、追加和 Python 字符串编辑。缺失临时文件、未匹配的替换、缺失的历史记录以及曾经撤销的实验都可能造成偏差。此目录用于人工比对，保留第一批 snapshots 作为独立依据。不要直接覆盖项目。
+
+- [已有文件的差异](replay/existing-files.patch) 以 4019a9b 的源码为基线，涉及 11 个文件，已通过 git apply --check。与 costal.patch 有重叠，请独立检查。
+- 新文件保留相对路径，Python 均通过语法解析。tissue_view.py 仅找回局部函数。全身运动和测试依赖不完整。
+- 使用 replay/include、snapshots/include、include、src/body 和 replay/src/body 作为头文件搜索目录时，肩部体积求解器及其测试驱动通过 g++ -std=c++20 -fsyntax-only。未链接或运行。空间肩关节求解器缺少 tracking、activeRhythm 等定义，肩关节测试驱动缺少 plane，二者未通过编译。未用猜测值填充缺失参数。
