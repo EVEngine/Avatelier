@@ -1,0 +1,917 @@
+--- a/include/avatelier/body/body_muscles.hpp
++++ b/include/avatelier/body/body_muscles.hpp
+@@ -30,6 +30,8 @@
+     ShoulderSkin layers;
+     double first_impact=2, peak_step_mm=0, raw_step_mm=0;
+     std::vector<Vec3> transport_mm;
++    /// Optional world-space gravity displacement applied after fascia transport.
++    std::vector<Vec3> gravity_mm;
+     // Neutral clearance offset along smoothed posed normals, excluded from contraction displacement.
+     std::vector<double> fit_mm;
+     double peak_reaction_mm = 0;
+--- a/src/body/arm_profiles.hpp
++++ b/src/body/arm_profiles.hpp
+@@ -1,8 +1,38 @@
+ #pragma once
+ #include "field_math.hpp"
+ #include <array>
++#include <span>
++#include <stdexcept>
+ namespace avatelier::detail
+ {
++// The joint centre lies inside the humeral head. Locate the long head on
++// the inferior glenoid rim of the actual blade before moving either bone.
++inline PointMm infraglenoid_origin(std::span<const AnatomyPart> parts, const std::string &suffix,
++                                  PointMm glenoid, double sign, double scale)
++{
++    using namespace field;
++    const auto hint = glenoid + P{-16 * sign, -22, -14} * scale;
++    const auto name = "scapula" + suffix;
++    for (const auto &part : parts)
++        if (part.name == name && part.tissue == Tissue::bone && part.xyz.size() >= 3)
++        {
++            auto nearest = read(part, 0);
++            auto best = dot(nearest - hint, nearest - hint);
++            for (size_t i = 1; i < part.xyz.size() / 3; ++i)
++            {
++                const auto point = read(part, i);
++                const auto delta = point - hint;
++                if (const auto distance = dot(delta, delta); distance < best)
++                {
++                    best = distance;
++                    nearest = point;
++                }
++            }
++            return nearest;
++        }
++    throw std::logic_error("missing attachment bone: " + name);
++}
++
+ inline auto arm_profiles(PointMm glenoid, PointMm elbow, PointMm coracoid, PointMm lower, PointMm lateral,
+                          PointMm front, double scale)
+ {
+--- a/src/body/axial.cpp
++++ b/src/body/axial.cpp
+@@ -256,8 +256,8 @@
+                                {off(lerp(g.sternum, ac, .52), 0, 0, 6), 6, 6},
+                                {off(lerp(g.sternum, ac, .8), 0, 0, -6), 6, 8},
+                                {ac, 7, 10}});
+-        auto socket = off(g.glenoid, -18, 0, -7);
+-        auto neck = off(socket, -15, 0, -18);
++        auto socket = off(g.glenoid, -24, 0, -8);
++        auto neck = off(socket, -9, 0, -17);
+         double theta = scapular_internal * std::numbers::pi / 180;
+         P width{side * std::cos(theta), 0, std::sin(theta)};
+         plate("scapula" + tag,
+@@ -279,8 +279,23 @@
+                                      {off(neck, -22, -8, -29), 9, 10},
+                                      {off(neck, -6, 0, -21), 10, 10},
+                                      {off(ac, -14, -5, -21), 8, 9}});
+-        rod("acromion" + tag, {{off(ac, -16, -6, -22), 8, 9}, {ac, 7, 13}, {off(ac, 14, -2, 9), 6, 9}});
++        rod("acromion" + tag, {{off(ac, -16, -6, -22), 8, 9}, {off(ac, 0, 4, 0), 6, 11}, {off(ac, 11, 10, 8), 5, 8}});
+         rod("glenoid" + tag, {{neck, 14, 12}, {socket, 18, 14}, {off(socket, 4, 0, 1), 15, 12}});
++        // Dish the articular end around the humeral head. Preserve the
++        // neck attachment and leave clearance for the faceted cap.
++        auto &cup = parts.back().xyz;
++        for (size_t i = 0; i < cup.size(); i += 3)
++        {
++            P v{1000 * cup[i], 1000 * cup[i+1], 1000 * cup[i+2]};
++            auto d = delta(v, g.glenoid);
++            if (std::hypot(d.x, d.y, d.z) < 22 * s)
++            {
++                v = plus(g.glenoid, normalized(d), 22 * s);
++                cup[i] = float(v.x * .001);
++                cup[i+1] = float(v.y * .001);
++                cup[i+2] = float(v.z * .001);
++            }
++        }
+         rod("coracoid" + tag, {{neck, 7, 8},
+                                {off(neck, -6, 9, 13), 7, 8},
+                                {off(neck, -5, 12, 28), 7, 7},
+--- a/src/body/axilla.hpp
++++ b/src/body/axilla.hpp
+@@ -103,7 +103,18 @@
+                 continue;
+             bool rib = b.name.starts_with("rib") || b.name.starts_with("cartilage");
+             bool blade = b.name.starts_with("scapul");
+-            if (slip && rib)
++            // Follow the surface normal of each deltoid region. A Z-only
++            // projection can push the lateral belly through the head.
++            if (cap && (blade || b.name.starts_with("humer") || b.name.starts_with("clavicle") ||
++                        b.name.starts_with("acromion") || b.name.starts_with("coracoid")))
++            {
++                bool lateral = m.name.starts_with("deltoid_lateral");
++                ContactSurface surface(b, lateral ? 0 : 2);
++                for (int pass = 0; pass < 3; ++pass)
++                    surface.separate(m, .0006 * scale, lateral ? (side == ".L" ? 1 : -1) :
++                                     (m.name.starts_with("deltoid_anterior") ? 1 : -1));
++            }
++            else if (slip && rib)
+                 ContactSurface(b, 0).separate(m, .0006 * scale, side == ".L" ? 1 : -1);
+             else if ((blade && (slip || teres || cap || m.sheetColumns)) ||
+                      (rib && m.name.starts_with("pectoralis")) || b.name.starts_with("humer") ||
+--- a/src/body/body_muscles.cpp
++++ b/src/body/body_muscles.cpp
+@@ -311,7 +311,7 @@
+             write(mesh, i, x[i]);
+     }
+ };
+-void calibrate(const Character &posed, Character &fitted, const TissueField &rest, std::vector<double> &offsets)
++void calibrate(const Character &posed, Character &fitted, const TissueField &rest, std::vector<double> &offsets, bool jointSupport = false)
+ {
+     auto point = [](Vec3 p) { return P{1000. * p[0], 1000. * p[1], 1000. * p[2]}; };
+     auto &lift = offsets;
+@@ -335,7 +335,30 @@
+     for (int round = 0; round < 3; ++round)
+     {
+         bool changed = false;
+-        for (auto f : posed.triangles)
++        if (jointSupport)
++        {
++            // Advance along the skin normal until the joint envelope clears
++            // the compressed pad. Spread support before relaxing tangentially.
++            for (size_t i = 0; i < axes.size(); ++i)
++            {
++                double pad = std::min(2., double(posed.fat_mm.at(i)));
++                double d = lift[i];
++                auto origin = point(posed.positions[i]);
++                for (int step = 0; step < 12 && d < 24; ++step)
++                {
++                    double gap = rest.sample(origin + axes[i] * d, pad + .01).distance_mm;
++                    if (gap >= pad)
++                        break;
++                    d += std::max(.25, pad - gap);
++                }
++                if (d > lift[i] && d <= 24)
++                {
++                    lift[i] = d;
++                    changed = true;
++                }
++            }
++        }
++        else for (auto f : posed.triangles)
+         {
+             auto [i, j, k] = f;
+             auto a = point(fitted.positions[i]), b = point(fitted.positions[j]), c = point(fitted.positions[k]);
+@@ -640,6 +663,20 @@
+                 throw std::invalid_argument("skin index");
+     Character fitted = posed;
+     result.fit_mm.resize(posed.positions.size());
++    if (bind && posed.positions != bind->positions)
++    {
++        std::vector<AnatomyPart> support;
++        for (const auto &bone : bones)
++        {
++            auto name = bone.name.substr(0, bone.name.find('.'));
++            if (name == "humerus" || name == "humeral_head" || name == "acromion" || name == "clavicle" ||
++                name == "ulna" || name == "radius" || name == "femur" || name == "tibia" ||
++                name == "fibula" || name == "patella")
++                support.push_back(bone);
++        }
++        if (!support.empty())
++            calibrate(posed, fitted, TissueField(support), result.fit_mm, true);
++    }
+     if (passive_neighbors && result.interior_spheres)
+     {
+         std::vector<AnatomyPart> active;
+--- a/src/body/character.cpp
++++ b/src/body/character.cpp
+@@ -1459,11 +1459,15 @@
+                 b = sum * weight;
+             };
+             hinge("shoulder", "elbow", 114 * scale);
+-            // Keep the patella closer to the femur during flexion. The back
+-            // of the joint needs a broader blend to avoid pinching the calf.
++            // The posterior fold sits roughly one limb radius above the
++            // plateau. Let the calf carry the back of the knee around the
++            // condyles while the anterior weights stay on the patella.
+             const double girth = recipe.dimensions.hip_mm / 980.;
+             const double anterior = ramp(((vertex.p.z - pos("knee" + std::string(tag)).z) / girth + 20) / 60);
+-            hinge("hip", "knee", (148 - 43 * anterior) * girth, 12 * anterior * scale);
++            const double back = std::clamp((pos("knee" + std::string(tag)).z - vertex.p.z + 5 * girth) /
++                                           (30 * girth), 0., 1.);
++            hinge("hip", "knee", ((148 - 43 * anterior) * (1 - back) + 100 * back) * girth,
++                  12 * anterior * scale * (1 - back) - 50 * girth * back);
+         }
+         // Distribute ankle and upper chest anchors into the foot and collar.
+         std::string suffix = p.x >= 0 ? ".L" : ".R";
+--- a/src/body/display_bones.cpp
++++ b/src/body/display_bones.cpp
+@@ -226,12 +226,43 @@
+                     fit.zshift = bodyZ - (t.origin.z + .76 * t.span.z) * .82 * scale;
+                 }
+             }
++            // Both templates use the same BodyParts3D coordinates. Separate
++            // box fits move the lateral clavicle through the acromion and
++            // coracoid. Map that end in the blade frame, retaining the
++            // original sternoclavicular fit at the medial end.
++            Box paired;
++            if (key == "clavicle")
++            {
++                const auto blade = std::find_if(table.bones.begin(), table.bones.end(),
++                                                [](const auto &b) { return b.key == "scapula.L"; });
++                if (blade == table.bones.end())
++                    throw std::logic_error("missing scapula template");
++                const auto source = make_template(*blade, table);
++                Box envelope;
++                for (auto name : {"scapula", "scapular_spine", "acromion", "glenoid", "coracoid"})
++                {
++                    const auto &part = *refs.at(name + suffix);
++                    for (size_t i = 0; i < part.xyz.size(); i += 3)
++                        envelope.add(point(part, i, sign));
++                }
++                const P size = envelope.hi - envelope.lo;
++                const P ratio{size.x / source.span.x, size.y / source.span.y, size.z / source.span.z};
++                paired.lo = envelope.lo + mul(t.origin - source.origin, ratio);
++                paired.hi = paired.lo + mul(t.span, ratio);
++            }
+             m.xyz.reserve(3 * t.vertices);
+             m.triangles.reserve(t.faces);
+             for (int i = 0; i < t.vertices; i++)
+             {
+                 auto q = cursor[i];
+-                auto p = fit(P{double(q[0]), double(q[1]), double(q[2])} * (1. / 65535));
++                const P unitBox = P{double(q[0]), double(q[1]), double(q[2])} * (1. / 65535);
++                auto p = fit(unitBox);
++                if (key == "clavicle")
++                {
++                    const P lateral = paired.lo + mul(unitBox, paired.hi - paired.lo);
++                    const double u = std::clamp((unitBox.x - .10) / .58, 0., 1.);
++                    p = p + (lateral - p) * (u * u * (3 - 2 * u));
++                }
+                 for (double d : {sign * p.x, p.y, p.z})
+                     m.xyz.push_back(float(d * .001));
+             }
+--- a/src/body/elbow.cpp
++++ b/src/body/elbow.cpp
+@@ -1,3 +1,4 @@
++#include "elbow_motion.hpp"
+ #include "avatelier/body/body_muscles.hpp"
+ #include "field_math.hpp"
+ #include <numbers>
+@@ -8,7 +9,7 @@
+ BodyMuscles flex_elbow(const Character &bind, std::span<const AnatomyPart> anatomy, Side side, double degrees)
+ {
+     using namespace field;
+-    if (!(degrees >= 0 && degrees <= 110) || bind.skin.size() != bind.positions.size() ||
++    if (!(degrees >= 0 && degrees <= 120) || bind.skin.size() != bind.positions.size() ||
+         bind.normals.size() != bind.positions.size())
+         throw std::invalid_argument("invalid elbow pose");
+     if (degrees == 0)
+@@ -17,37 +18,30 @@
+     auto &rig = bind.skeleton;
+     auto elbow = rig.at("elbow" + tag).world_mm;
+     auto upper = unit(rig.at("shoulder" + tag).world_mm - elbow);
+-    auto distal = unit(rig.at("wrist" + tag).world_mm - elbow);
+-    auto hinge = unit(cross(distal, {0, 0, 1}));
+-    double angle = degrees * std::numbers::pi / 180.;
+-    auto rotate = [&](P p, double t) {
+-        double c = std::cos(angle * t), s = std::sin(angle * t);
+-        return p * c + cross(hinge, p) * s + hinge * (dot(hinge, p) * (1 - c));
+-    };
+-    auto posed = bind;
++    double scale = rig.at("crown").world_mm.y / 1750.;
++    auto bend = detail::elbow_motion(elbow, scale, degrees);
++    MotionResult pose;
++    pose.skeleton = rig;
++    pose.pose["elbow" + tag] = degrees;
++    pose.frames["radius" + tag] = pose.frames["ulna" + tag] = bend;
++    // Skeleton parents precede children. The elbow marker stays on the humerus.
+     std::vector<bool> follows(rig.joints.size());
+     for (size_t j = 0; j < follows.size(); ++j)
+     {
+-        auto &bone = rig.joints[j];
+-        follows[j] = bone.name == "elbow" + tag || (bone.parent >= 0 && follows.at(bone.parent));
++        auto &bone = pose.skeleton.joints[j];
++        bool distal = bone.parent >= 0 && follows.at(bone.parent);
++        follows[j] = bone.name == "elbow" + tag || distal;
++        pose.frames[bone.name] = follows[j] ? bend : RigidMotion{};
++        if (distal)
++        {
++            bone.world_mm = bend.apply(bone.world_mm);
++            bone.local_mm = bone.world_mm - pose.skeleton.joints[bone.parent].world_mm;
++        }
+     }
+-    for (size_t i = 0; i < posed.positions.size(); ++i)
+-    {
+-        double weight = 0;
+-        for (int k = 0; k < 4; k++)
+-            if (follows.at(bind.skin[i].joints[k]))
+-                weight += bind.skin[i].weights[k];
+-        if (!weight)
+-            continue;
+-        auto &v = posed.positions[i], &n = posed.normals[i];
+-        P p = elbow + rotate(P{v[0] * 1000., v[1] * 1000., v[2] * 1000.} - elbow, weight);
+-        auto normal = rotate({n[0], n[1], n[2]}, weight);
+-        v = {float(p.x * .001), float(p.y * .001), float(p.z * .001)};
+-        n = {float(normal.x), float(normal.y), float(normal.z)};
+-    }
++    auto posed = MotionRig::skin(bind, pose);
++    double angle = degrees * std::numbers::pi / 180.;
+     // Approximate excursion with a finite moment arm. One shared endpoint
+     // per tendon keeps all contributing heads together during flexion.
+-    double scale = rig.at("crown").world_mm.y / 1750.;
+     double effort = std::sin(angle * .75);
+     P flex = upper * (14 * scale * angle), deep = upper * (9 * scale * angle), extend = upper * (-10 * scale * angle);
+     std::map<std::string, MuscleDrive> drives;
+@@ -76,14 +70,14 @@
+         {
+             P p = read(m, i);
+             double t = std::clamp(dot(p - a, axis) / dot(axis, axis), 0., 1.);
+-            auto q = elbow + rotate(p - elbow, 1);
++            auto q = bend.apply(p);
+             if (tendon)
+                 q = (p + start) * (1 - t) + q * t;
+             if (name == "brachioradialis" || name == "pronator_teres" || name == "supinator")
+             {
+                 // Keep the proximal attachment, rotate the distal insertion,
+                 // and align each cross section with the new centreline.
+-                auto newAxis = elbow + rotate(a + axis - elbow, 1) - a;
++                auto newAxis = bend.apply(a + axis) - a;
+                 auto u = unit(axis), v = unit(newAxis), h = cross(u, v);
+                 auto radial = p - a - axis * t;
+                 q = a + newAxis * t + radial + cross(h, radial) + cross(h, cross(h, radial)) * (1 / (1 + dot(u, v)));
+--- a/src/body/geometry.cpp
++++ b/src/body/geometry.cpp
+@@ -1,3 +1,4 @@
++#include "achilles.hpp"
+ #include "crest_guide.hpp"
+ #include "avatelier/body/geometry.hpp"
+ #include "arm_profiles.hpp"
+@@ -149,6 +150,103 @@
+     }
+ }
+ } // namespace
++std::array<PointMm, 2> detail::achilles_guides(PointMm tip, bool left, double scale)
++{
++    const double side = left ? 1. : -1.;
++    return {add(tip, {2.5 * side, 120.68, 4.}, scale), add(tip, {.5 * side, 21.68, -6.}, scale)};
++}
++
++void detail::sweep_achilles(AnatomyPart &mesh, std::array<PointMm, 4> path, PointMm lateral, double scale)
++{
++    // Evaluate relative to the proximal attachment to avoid cancellation
++    // under large world translations. The common factor of six cancels.
++    auto volume6 = [](const auto &faces, auto vertex) {
++        const auto origin = vertex(0);
++        double sum = 0;
++        for (auto [i, j, k] : faces)
++        {
++            auto a = sub(vertex(i), origin);
++            auto n = cross(sub(vertex(j), origin), sub(vertex(k), origin));
++            sum += a.x*n.x + a.y*n.y + a.z*n.z;
++        }
++        return std::abs(sum);
++    };
++    const double target = volume6(mesh.triangles, [&](unsigned i) {
++        return PointMm{1000.*mesh.xyz[3*i], 1000.*mesh.xyz[3*i+1], 1000.*mesh.xyz[3*i+2]};
++    });
++    // Three corner-cutting passes keep matching rings across all poses.
++    std::vector<PointMm> points(path.begin(), path.end());
++    for (int pass = 0; pass < 3; ++pass)
++    {
++        std::vector<PointMm> next{points.front()};
++        for (size_t i = 1; i < points.size(); ++i)
++        {
++            auto span = sub(points[i], points[i-1]);
++            next.push_back(add(points[i-1], span, .2));
++            next.push_back(add(points[i], span, -.2));
++        }
++        next.push_back(points.back());
++        points.swap(next);
++    }
++    constexpr unsigned count = 24;
++    std::vector<PointMm> vertices{points.front()};
++    mesh.triangles.clear();
++    for (size_t i = 1; i+1 < points.size(); ++i)
++    {
++        auto tangent = unit(sub(points[i+1], points[i-1]));
++        auto normal = cross(tangent, lateral);
++        if (std::hypot(normal.x, normal.y, normal.z) < 1e-8)
++            normal = cross(tangent, std::abs(tangent.y) < .9 ? PointMm{0,1,0} : PointMm{0,0,1});
++        normal = unit(normal);
++        auto across = cross(normal, tangent);
++        auto d = sub(points[i], points.back());
++        double radius = std::min(scale, std::hypot(d.x, d.y, d.z)/18.);
++        unsigned first = static_cast<unsigned>(vertices.size());
++        for (unsigned j = 0; j < count; ++j)
++        {
++            double angle = 2*std::numbers::pi*j/count;
++            vertices.push_back(add(add(points[i], across, 8*radius*std::cos(angle)),
++                                   normal, 4*radius*std::sin(angle)));
++            unsigned a = first+j, b = first+(j+1)%count;
++            if (i == 1)
++                mesh.triangles.push_back({0,b,a});
++            else
++            {
++                mesh.triangles.push_back({a-count,b-count,a});
++                mesh.triangles.push_back({b-count,b,a});
++            }
++        }
++    }
++    unsigned end = static_cast<unsigned>(vertices.size());
++    vertices.push_back(points.back());
++    for (unsigned j = 0; j < count; ++j)
++        mesh.triangles.push_back({end,end-count+j,end-count+(j+1)%count});
++
++    // With tilted sections the volume is not exactly quadratic in radius.
++    // Solve for the common radial factor without moving either attachment.
++    auto point = [&](unsigned i, double factor) {
++        if (!i || i == end)
++            return vertices[i];
++        auto centre = points[1+(i-1)/count];
++        return add(centre, sub(vertices[i], centre), factor);
++    };
++    double factor = 1.;
++    for (int pass = 0; pass < 8; ++pass)
++    {
++        double current = volume6(mesh.triangles, [&](unsigned i) { return point(i, factor); });
++        if (std::abs(current-target) < 1e-9*target)
++            break;
++        factor *= std::sqrt(target/current);
++    }
++    mesh.xyz.clear();
++    for (unsigned i = 0; i <= end; ++i)
++    {
++        auto p = point(i, factor);
++        for (double v : {p.x, p.y, p.z})
++            mesh.xyz.push_back(float(.001*v));
++    }
++}
++
+ std::vector<AnatomyPart> detail::skin_envelopes(const Skeleton &rig)
+ {
+     std::vector<AnatomyPart> parts;
+@@ -340,7 +438,11 @@
+         };
+         cord("patellar_ligament", path[9], path.back(), 11);
+         cord("quadriceps_tendon", path.front(), path[1], 15);
+-        cord("achilles", s.attachment("ankle" + suffix, .79, 0, -32 * scale), heel, 8);
++        const auto junction = s.attachment("ankle" + suffix, .79, 0, -32 * scale);
++        cord("achilles", junction, heel, 8);
++        const auto insertion = offset(heel, -3.5, 8.32, -12);
++        auto [proximalGuide, distalGuide] = detail::achilles_guides(insertion, left, scale);
++        detail::sweep_achilles(parts.back(), {junction, proximalGuide, distalGuide, insertion}, {1,0,0}, scale);
+         auto muscle = [&](std::string name, PointMm a, PointMm b, double w, double d) {
+             auto key = name + suffix;
+             auto it = recipe.muscles.find(key);
+@@ -853,7 +955,8 @@
+         const auto axis = unit(sub(arm.elbow, g.glenoid));
+         const auto outward = unit(cross({0, 0, left ? 1. : -1.}, axis));
+         const auto anterior = cross(axis, left ? outward : sub({}, outward));
+-        for (auto h : detail::arm_profiles(g.glenoid, arm.elbow, g.coracoid, offset(g.glenoid, 0, -18, 0), outward,
++        const auto lower = detail::infraglenoid_origin(parts, suffix, g.glenoid, left ? 1. : -1., scale);
++        for (auto h : detail::arm_profiles(g.glenoid, arm.elbow, g.coracoid, lower, outward,
+                                            anterior, scale))
+         {
+             std::string key = h.name;
+--- a/src/body/gravity_tissue.cpp
++++ b/src/body/gravity_tissue.cpp
+@@ -210,12 +210,21 @@
+ } // namespace
+ struct GravityTissue::Data
+ {
+-    Character bind;
++    SkinBinding binding;
++    // Contact proxies use offsets() without supplying a complete rig.
++    const SkinBinding &carrier()
++    {
++        if (binding.vertices.empty())
++            binding = MotionRig::bind_skin(binding.bind);
++        return binding;
++    }
++    void apply(Character &body, const MotionResult &pose, double dt, P gravity);
+     std::array<Block, 4> blocks;
+     std::array<GravityBlockStats, 4> stats;
+     explicit Data(const Character &b)
+-        : bind(b), blocks{Block(b, true, 1), Block(b, true, -1), Block(b, false, 1), Block(b, false, -1)}
+-    {
++        : blocks{Block(b, true, 1), Block(b, true, -1), Block(b, false, 1), Block(b, false, -1)}
++    {
++        binding.bind = b;
+     }
+ };
+ GravityTissue::GravityTissue(const Character &bind) : data(std::make_unique<Data>(bind))
+@@ -224,7 +233,7 @@
+ GravityTissue::~GravityTissue() = default;
+ void GravityTissue::reset()
+ {
+-    data = std::make_unique<Data>(data->bind);
++    data = std::make_unique<Data>(data->binding.bind);
+ }
+ const std::array<GravityBlockStats, 4> &GravityTissue::stats() const
+ {
+@@ -232,7 +241,7 @@
+ }
+ void GravityTissue::offsets(std::span<Vec3> output, const RigidMotion &chest, const RigidMotion &pelvis, double dt,P gravity)
+ {
+-    if(output.size()!=data->bind.positions.size() || !(dt>0 && dt<=1 && len(gravity)<=30000))
++    if(output.size()!=data->binding.bind.positions.size() || !(dt>0 && dt<=1 && len(gravity)<=30000))
+         throw std::invalid_argument("gravity offsets");
+     std::fill(output.begin(),output.end(),Vec3{});
+     int steps=int(std::ceil(dt*120));
+@@ -249,11 +258,16 @@
+ }
+ Character GravityTissue::step(const MotionRig &rig, const MotionResult &pose, double dt, P gravity)
+ {
++    auto body = rig.skin(data->carrier(), pose);
++    data->apply(body, pose, dt, gravity);
++    return body;
++}
++void GravityTissue::Data::apply(Character &body, const MotionResult &pose, double dt, P gravity)
++{
+     if (!(dt > 0 && dt <= 1 && len(gravity) <= 30000))
+         throw std::invalid_argument("gravity tissue step");
+-    auto body = rig.skin(data->bind, pose);
+-    auto blocks = data->blocks;
+-    auto stats = data->stats;
++    auto blocks = this->blocks;
++    auto stats = this->stats;
+     auto raw = body.positions;
+     int steps = int(std::ceil(dt * 120));
+     for (size_t j = 0; j < blocks.size(); ++j)
+@@ -286,30 +300,31 @@
+     for (size_t i = 0; i < raw.size(); ++i)
+         if (changed[i] && len(normals[i]) > 1e-10)
+             body.normals[i] = vec(unit(normals[i]));
+-    data->blocks = std::move(blocks);
+-    data->stats = std::move(stats);
+-    return body;
++    this->blocks = std::move(blocks);
++    this->stats = std::move(stats);
+ }
+ BodyMuscles GravityTissue::muscles(const MotionRig &rig, const MotionResult &pose, const Channels &activation,
+                                    double seconds, TissueHistory *history, PointMm gravity)
+ {
+-    auto parts = rig.geometry(pose, false);
+-    std::map<std::string, MuscleDrive> drives;
+-    for (auto &[key, value] : activation)
+-        drives[key].activation = value;
+-    // A rejected activation or mismatched history must not consume the frame.
+-    auto prior = data->blocks;
+-    auto statsBefore = data->stats;
+-    try
+-    {
+-        auto posed = step(rig, pose, seconds, gravity);
+-        return solve_body_muscles(posed, parts, drives, true, history);
+-    }
+-    catch (...)
+-    {
+-        data->blocks = std::move(prior);
+-        data->stats = std::move(statsBefore);
+-        throw;
+-    }
++    // Gravity moves both layers equally. Keep its displacement out of
++    // material strain and the history transported to the next frame.
++    TissueHistory next;
++    if (history)
++        next = *history;
++    auto result = rig.muscles(data->carrier(), pose, activation, history ? &next : nullptr);
++    auto &skin = result.layers.skin;
++    auto initial = skin.positions;
++    result.gravity_mm.resize(initial.size());
++    data->apply(skin, pose, seconds, gravity);
++    for (size_t i = 0; i < initial.size(); ++i)
++    {
++        auto delta = mm(skin.positions[i]) - mm(initial[i]);
++        result.gravity_mm[i] = vec(delta);
++        auto &inner = result.layers.fat_inner[i];
++        inner = vec((mm(inner) + delta) * .001);
++    }
++    if (history)
++        *history = std::move(next);
++    return result;
+ }
+ } // namespace avatelier
+--- a/src/body/hybrid_skin.cpp
++++ b/src/body/hybrid_skin.cpp
+@@ -41,6 +41,29 @@
+     r = r * (1 / std::sqrt(r.inner(r)));
+     bones.push_back({r, (Q{t, 0} * r) * .5, t});
+   }
++  struct Axilla {
++    P pivot;
++    double scale, correction;
++  };
++  std::vector<Axilla> axillae;
++  if (!anatomy.empty()) {
++    const auto &joints = bind.skeleton.joints;
++    auto id = [&](const std::string &name) {
++      return size_t(std::find_if(joints.begin(), joints.end(), [&](const auto &j) {
++        return j.name == name;
++      }) - joints.begin());
++    };
++    auto chest = id("upper_chest");
++    for (std::string tag : {".L", ".R"}) {
++      auto arm = id("shoulder" + tag), elbow = id("elbow" + tag);
++      if (arm >= joints.size() || elbow >= joints.size() || chest >= joints.size()) continue;
++      auto h = joints[arm].world_mm;
++      auto axis = joints[elbow].world_mm - h;
++      double cosine = dot(bones.at(chest).r.rotate(unit(axis)), bones.at(arm).r.rotate(unit(axis)));
++      double correction = .84 + 1.8 * std::pow(std::max(0., (1 + cosine) * .5), 2.);
++      axillae.push_back({h * .001, len(axis) / 300., correction});
++    }
++  }
+   Character out = bind;
+   for (size_t i = 0; i < bind.skin.size(); ++i) {
+     const auto &sw = bind.skin[i];
+@@ -74,6 +97,13 @@
+     dual = dual * inv;
+     // Orthogonalization only changes the scalar part of dual * conj(real).
+     P dq = real.rotate(p) + (dual * real.conj()).v * 2;
++    for (auto [h, scale, correction] : axillae) {
++      if (scale < 1.e-6) continue;
++      auto d = (p - h) * (1 / scale);
++      double a = std::clamp((-d.y - .015) / .075, 0., 1.);
++      double b = std::clamp((.22 - len(d)) / .07, 0., 1.);
++      dq = dq + (l * (1 / sum) - dq) * (a*a*(3-2*a)*b*b*(3-2*b)*correction);
++    }
+     out.positions[i] = vector3(l * ((1 - mix) / sum) + dq * mix);
+     P normal = ln * ((1 - mix) / sum) + real.rotate(n) * mix;
+     out.normals[i] =
+--- a/src/body/shoulder_solve.cpp
++++ b/src/body/shoulder_solve.cpp
+@@ -1148,7 +1148,8 @@
+     {
+         P gh=arm(A.glenoid);
+         P elbow=arm(rig.at("elbow"+tag).world_mm);
+-        build_arm(out,gh,elbow,scap(A.coracoid),scap(A.glenoid+P{0,-18,0}*(rig.at("crown").world_mm.y/1750.)),
++        const auto lower = detail::infraglenoid_origin(parts, tag, A.glenoid, sign, rig.at("crown").world_mm.y / 1750.);
++        build_arm(out,gh,elbow,scap(A.coracoid),scap(lower),
+                   sign,motion==ShoulderMotion::twist?a:0.,rig.at("crown").world_mm.y/1750.,
+                   len(rig.at("elbow"+tag).world_mm-A.glenoid)/320.);
+     }
+@@ -1188,6 +1189,14 @@
+                         start = m.name.starts_with("deltoid_anterior") ? clav(p) : scap(p);
+                     if (group == "serratus_anterior" || group == "trapezius")
+                         finish = scap(p);
++                    // The lateral end of the upper trapezius inserts on the
++                    // clavicle. Blend across the band to the shared scapular
++                    // edge, matching the attachment field in MotionRig.
++                    if (m.name.starts_with("trapezius_upper."))
++                    {
++                        double u = double(i % m.sheetColumns) / (m.sheetColumns - 1);
++                        finish = clav(p) * (1 - u) + scap(p) * u;
++                    }
+                     if (group == "pectoralis")
+                     {
+                         double u = m.name.starts_with("pectoralis_clavicular")
+--- a/src/pose/motion.cpp
++++ b/src/pose/motion.cpp
+@@ -1,3 +1,5 @@
++#include "achilles.hpp"
++#include "elbow_motion.hpp"
+ #include "avatelier/pose/motion.hpp"
+ #include "avatelier/body/tissue_field.hpp"
+ #include "foot_frame.hpp"
+@@ -181,6 +183,11 @@
+     return a.back() == b.back() && y - x <= 1;
+ }
+ } // namespace
++RigidMotion detail::elbow_motion(PointMm marker, double scale, double degrees)
++{
++    // The trochlea/capitulum in geometry.cpp lie above the rig elbow.
++    return rotate(marker + P{0, 5.5, 1} * scale, X, -degrees);
++}
+ PointMm RigidMotion::apply(P p) const
+ {
+     return vectorOf(*this, p) + translation;
+@@ -1524,7 +1531,7 @@
+             limits["lift" + t] = {0, 150};
+             limits["reach" + t] = {-40, 105};
+             limits["twist" + t] = {-65, 80};
+-            limits["elbow" + t] = {0, 110};
++            limits["elbow" + t] = {0, 120};
+             limits["pronation" + t] = {-80, 80};
+             limits["wrist" + t] = {-65, 70};
+             limits["grip" + t] = {0, 1};
+@@ -1701,10 +1708,8 @@
+         auto upper = f["shoulder" + t] = chest * rigid([&](P p) { return sp.arm(p); }) *
+                                          rotate(j("shoulder"), X, -v("reach")) *
+                                          rotate(j("shoulder"), j("elbow") - j("shoulder"), sign * v("twist"));
+-        // The trochlea/capitulum in geometry.cpp lie above the rig elbow.
+-        auto hinge = j("elbow") + P{0, 5.5, 1} * scale;
+         auto radialHead = j("elbow") + P{sign * 11, -6, 2} * scale;
+-        auto elbow = f["ulna" + t] = f["elbow" + t] = upper * rotate(hinge, X, -v("elbow"));
++        auto elbow = f["ulna" + t] = f["elbow" + t] = upper * detail::elbow_motion(j("elbow"), scale, v("elbow"));
+         auto radius = f["radius" + t] = elbow * rotate(radialHead, j("wrist") - radialHead, sign * v("pronation"));
+         // The common musculotendinous junction stays on the anterior
+         // upper arm. Allow proximal travel as the elbow flexes; only the
+@@ -2088,13 +2093,17 @@
+     {
+         // Three bands share four attachment lines. Use the same boundary
+         // transforms on both sides of a seam, including both sheet faces.
+-        if (m.name.starts_with("trapezius_") && m.sheetColumns)
++        bool lat = m.name.starts_with("latissimus_");
++        if ((lat || m.name.starts_with("trapezius_")) && m.sheetColumns)
+         {
+             S t = m.name.substr(m.name.size() - 2);
+             int band = m.name.starts_with("trapezius_upper") ? 0 : m.name.starts_with("trapezius_middle") ? 1 : 2;
+             const char *roots[] = {"head", "T1", "T5", "T12"};
+-            auto &left = o.frames.at(roots[band]);
+-            auto &right = o.frames.at(roots[band + 1]);
++            const char *latRoots[] = {"T7", "T12", "pelvis", "pelvis"};
++            if (lat)
++                band = m.name.starts_with("latissimus_thoracic") ? 0 : m.name.starts_with("latissimus_iliac") ? 1 : 2;
++            auto &left = o.frames.at(lat ? latRoots[band] : roots[band]);
++            auto &right = o.frames.at(lat ? latRoots[band + 1] : roots[band + 1]);
+             auto &blade = o.frames.at("scapula" + t);
+             auto &collar = o.frames.at("clavicle" + t);
+             auto cols = m.sheetColumns;
+@@ -2106,6 +2115,8 @@
+                 P p = pos(m, i);
+                 auto a = left.apply(p) * (1 - u) + right.apply(p) * u;
+                 auto b = (band ? blade : collar).apply(p) * (1 - u) + blade.apply(p) * u;
++                if (lat)
++                    b = o.frames.at("shoulder" + t).apply(p);
+                 auto point = a * (1 - v) + b * v;
+                 m.xyz[i] = float(.001 * point.x);
+                 m.xyz[i + 1] = float(.001 * point.y);
+@@ -2127,6 +2138,17 @@
+             p = pos(m, 0);
+             P end = pos(m, m.xyz.size() - 3);
+             P start = map.apply(p), goal = o.frames.at(b).apply(end);
++            if (m.name.starts_with("achilles."))
++            {
++                const auto &foot = o.frames.at(b);
++                auto [guide, back] = detail::achilles_guides(end, m.name.ends_with(".L"), data->scale);
++                if (norm(foot.apply(back)-map.apply(back)) > 1e-8 ||
++                    norm(foot.x-map.x)+norm(foot.y-map.y) > 1e-10)
++                {
++                    detail::sweep_achilles(m, {start, map.apply(guide), foot.apply(back), goal}, foot.x, data->scale);
++                    continue;
++                }
++            }
+             len = norm(end - p);
+             if (len > 1e-6 && norm(goal - start) > 1e-6)
+             {
+@@ -2163,12 +2185,28 @@
+                 throw std::logic_error("missing shoulder mesh");
+             return &*it;
+         };
++        // Bone wrapping may choose different offsets on either side of a
++        // shared edge. Reconcile both surfaces before volume restoration.
++        auto join = [&](AnatomyPart *a, AnatomyPart *b) {
++            size_t cols = a->sheetColumns;
++            if (!cols || b->sheetColumns != cols || a->xyz.size() != b->xyz.size())
++                throw std::logic_error("incompatible latissimus sheets");
++            for (size_t j = 0; j < b->xyz.size(); j += 3 * cols)
++                for (size_t d = 0; d < 3; ++d)
++                {
++                    auto &x = a->xyz[j + 3 * (cols - 1) + d];
++                    auto &y = b->xyz[j + d];
++                    x = y = .5f * (x + y);
++                }
++        };
++        join(part("latissimus_thoracic"), part("latissimus_iliac"));
++        join(part("latissimus_iliac"), part("latissimus_costal"));
+         data->shoulderPass({part("trapezius_upper"), part("trapezius_middle"), part("trapezius_lower")}, o, boxes);
+         data->shoulderPass({part("supraspinatus")}, o, boxes);
+     }
+     return result;
+ }
+-Character MotionRig::skin(const Character &bind, const MotionResult &o) const
++Character MotionRig::skin(const Character &bind, const MotionResult &o)
+ {
+     auto c = bind;
+     if (c.skin.size() != c.positions.size())
+@@ -2239,6 +2277,18 @@
+             auto o = data->fk(q, cache);
+             auto start = o.frames.at(a).apply(pos(part, 0)),
+                  finish = o.frames.at(b).apply(pos(part, part.xyz.size() - 3));
++            if (part.name.starts_with("soleus.") || part.name.starts_with("gastrocnemius.") ||
++                part.name.starts_with("gastrocnemius_lateral."))
++            {
++                // One tension crosses the knee (gastrocnemius only) and ankle.
++                // The two rigid spans of the tendon add no virtual work.
++                const S tag = part.name.substr(part.name.size() - 2);
++                const auto &tendon = data->contact.at(data->index.at("achilles" + tag));
++                auto tip = pos(tendon, tendon.xyz.size() - 3);
++                auto [guide, back] = detail::achilles_guides(tip, tag == ".L", data->scale);
++                auto span = o.frames.at("knee" + tag).apply(guide) - o.frames.at("ankle" + tag).apply(back);
++                return .001 * (norm(start - finish) + norm(span));
++            }
+             if (Data::cuff(part.name) || Data::biceps(part.name))
+             {
+                 auto pulley = data->guide(part, o, start, finish);
+--- a/tests/drivers/gravity.cpp
++++ b/tests/drivers/gravity.cpp
+@@ -127,6 +127,11 @@
+     if (r.inversions || history.base.empty() || r.layers.skin.positions == rig.skin(bind, m).positions ||
+         std::abs(tissue.stats()[0].surface_mm.y - standing[0].surface_mm.y) > .001)
+         throw std::runtime_error("combined gravity layers");
++    for (size_t i = 0; i < bind.positions.size(); ++i)
++        for (int k = 0; k < 3; ++k)
++            if (std::abs(1000. * (r.layers.skin.positions[i][k] - history.skin.positions[i][k]) -
++                         r.gravity_mm.at(i)[k]) > .001)
++                throw std::runtime_error("gravity leaked into slide history");
+ }
+ catch (std::exception &e)
+ {
+--- a/tests/drivers/motion.cpp
++++ b/tests/drivers/motion.cpp
+@@ -1,3 +1,4 @@
++#include "achilles.hpp"
+ #include "avatelier/pose/motion.hpp"
+ #include <iomanip>
+ #include <iostream>
+--- a/tests/motion.cpp
++++ b/tests/motion.cpp
+@@ -1,5 +1,6 @@
+ #include "avatelier/pose/motion.hpp"
+ #include "avatelier/body/shoulder.hpp"
++#include "avatelier/body/tissue_field.hpp"
+ #include <algorithm>
+ #include <cmath>
+ #include <iostream>
+@@ -63,6 +64,64 @@
+                 check(dist(o.frames.at(i ? end : start).apply(vertex(m, i)), vertex(posed, i)) < .001,
+                       "attachment drift");
+         }
++    for (const auto &side : {std::string(".L"), std::string(".R")})
++    {
++        // The three heads have one insertion on the posed display shaft.
++        const auto &shaft = get(b, "humerus" + side).xyz;
++        const auto &tip = get(a, "deltoid_lateral" + side).xyz;
++        for (auto head : {"deltoid_anterior", "deltoid_posterior"})
++        {
++            const auto &other = get(a, head + side).xyz;
++            check(std::equal(tip.end() - 3, tip.end(), other.end() - 3), "deltoid insertion split");
++        }
++        bool attached = false;
++        for (size_t i = 0; i < shaft.size(); i += 3)
++            if (std::equal(tip.end() - 3, tip.end(), shaft.begin() + i))
++                attached = true;
++        check(attached, "deltoid insertion off display shaft");
++
++        const auto &restTendon = get(bind, "achilles" + side);
++        const auto &tendon = get(a, "achilles" + side);
++        check(tendon.triangles == restTendon.triangles, "Achilles topology changed during motion");
++        check(std::abs(muscle_volume_mm3(tendon) / muscle_volume_mm3(restTendon) - 1) < 1e-5,
++              "Achilles volume drift");
++        for (const auto &belly : {"soleus", "gastrocnemius", "gastrocnemius_lateral"})
++        {
++            const auto &v = get(a, belly + side).xyz;
++            for (int k = 0; k < 3; ++k)
++                check(std::abs(v[v.size()-3+k] - tendon.xyz[k]) < 1e-6, "Achilles junction gap");
++        }
++    }
++    // Test the attachment before collision corrections. The outer deep
++    // corner must move rigidly with the clavicle through arm elevation.
++    {
++        auto elevated = solve_shoulder(rest.skeleton, bind, Side::left, ShoulderMotion::lift, 90);
++        const auto &trap = get(bind, "trapezius_upper.L");
++        const auto &raw = get(elevated.raw, trap.name);
++        const auto &collar = get(bind, "clavicle.L");
++        const auto &raised = get(elevated.bones, collar.name);
++        auto vertex = [](const AnatomyPart &part, size_t i) {
++            return PointMm{1000.*part.xyz[i], 1000.*part.xyz[i+1], 1000.*part.xyz[i+2]};
++        };
++        const auto &shaft = get(bind, "humerus.L");
++        const auto &moved = get(elevated.bones, shaft.name);
++        for (auto name : {"pectoralis_clavicular.L", "pectoralis_sternal.L", "pectoralis_costal.L"})
++        {
++            const auto &sheet = get(bind, name);
++            const auto &posed = get(elevated.raw, name);
++            for (size_t end : {sheet.xyz.size() / 2, sheet.xyz.size()})
++                for (size_t i = end - 3 * sheet.sheetColumns; i < end; i += 3)
++                    for (size_t k = 0; k < shaft.xyz.size(); k += 3)
++                        check(std::abs(dist(vertex(sheet, i), vertex(shaft, k)) -
++                                       dist(vertex(posed, i), vertex(moved, k))) < .001,
++                              "pectoral insertion slipped off the humerus");
++        }
++        size_t corner = trap.xyz.size() - 3*trap.sheetColumns;
++        for (size_t i = 0; i < collar.xyz.size(); i += 3)
++            check(std::abs(dist(vertex(trap, corner), vertex(collar, i)) -
++                           dist(vertex(raw, corner), vertex(raised, i))) < .001,
++                  "upper trapezius slipped off the clavicle");
++    }
+     auto leg = leg_joint_geometry({}, Side::right, 45, 65);
+     for (auto &m : leg)
+     {
+@@ -162,6 +221,25 @@
+         rig.step(s, {}, std::span(&motor, 1), 1. / 60);
+     check(s.pose.at("elbow.L") > driven.pose.at("elbow.L"), "integration");
+     std::cout << "16 frames " << s.pose.at("elbow.L") << std::endl;
++    // Isolated motor test, without contact or a positional target.
++    for (const auto &side : {std::string(".L"), std::string(".R")})
++    {
++        MotionRequest free;
++        free.automatic = AutoContact::off;
++        free.previewShoulders = true;
++        for (const auto &belly : {"soleus", "gastrocnemius", "gastrocnemius_lateral"})
++        {
++            MotionState state;
++            MuscleMotor calf[] = {{belly + side, "ankle" + side, .5, 200., .25},
++                                  {belly + side, "knee" + side, .5, 200., .25}};
++            rig.step(state, free, calf, 1./120);
++            double torque = state.torque_nm.at("ankle" + side);
++            check(torque < -4 && torque > -8 && state.pose.at("ankle" + side) < 0, "Achilles moment");
++            double knee = state.torque_nm.at("knee" + side);
++            check(calf[0].muscle == "soleus" + side ? std::abs(knee) < 1e-8 : knee > 0,
++                  "calf knee coupling");
++        }
++    }
+     BodyRecipe altered;
+     altered.legs = {.85, 1.15};
+     altered.foot.width = 1.1;
