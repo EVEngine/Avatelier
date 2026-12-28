@@ -27,12 +27,12 @@ def render(draw, parts, frames, i, centre, size, scale, rear):
     image = np.full((h, w, 3), [19, 28, 40], np.uint8)
     depth = np.full((h, w), -np.inf, np.float32)
     factor = scale*np.array([-1 if rear else 1, -1, -1 if rear else 1])
-    for name, owner, v, faces, _ in parts:
+    for name, owner, v, faces, tint in parts:
         m = frames[owner][i]
         points = (v @ m[:3, :3].T + m[:3, 3] - centre)*factor + [w/2, h/2, 0]
         if np.any(points[:, :2].min(0) >= size) or np.any(points[:, :2].max(0) < 0):
             continue
-        color = {'clavicle': 0xffbe58, 'scapula': 0x59dfca,
+        color = tint if owner == 'world' else {'clavicle': 0xffbe58, 'scapula': 0x59dfca,
                  'shoulder': 0xff927a}.get(owner.split('.')[0], 0xb6c6d9)
         draw(w, h, depth, image, np.ascontiguousarray(points), len(faces),
              np.ascontiguousarray(faces, dtype=np.int32), color)

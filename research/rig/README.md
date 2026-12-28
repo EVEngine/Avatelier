@@ -22,3 +22,21 @@ OPENBLAS_NUM_THREADS=1 python research/rig/movie.py
 ## 模型来源
 
 BodyParts3D © The Database Center for Life Science，颅骨、骨盆和下肢长骨使用 CC BY-SA 2.1 Japan，其他模型使用 CC BY 4.0。[来源说明](https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html)。[OpenEar ZETA](https://doi.org/10.5281/zenodo.1473724)，Sieber 等，CC BY 4.0。Mint 尾骨 CC0。图像和视频对显示骨骼做了姿态变换、着色与投影。
+
+## 组织采样与骨面检查
+
+在上面的构建步骤完成后，从仓库根目录执行。骨面检查另需 VTK Python 绑定，本次使用 9.3.1。
+
+```sh
+c++ -O2 -std=c++20 -Iinclude research/rig/tissue.cpp build/core/libavatelier_body.a -o build/core/tissue_replay
+OPENBLAS_NUM_THREADS=1 python -B research/rig/tissue.py
+python -B research/rig/surface.py
+```
+
+[组织对比](tissue.png) 与 [指标](tissue.csv) 来自六秒合成动作每半秒一次的离线采样。上排是显示骨，下排叠加原生 MotionRig::muscles 的肌肉和肌腱。它在碰撞代理骨上求解，显示骨和代理骨有几何差异。筋膜以界面滑移数据表示，图中未绘制独立筋膜层。接触点的峰值滑移和肌肉与脂肪界面的最大切向位移是不同量，单位均为毫米。
+
+本次新增的适配器复用同一组骨骼帧和 TissueHistory，输入以米为单位，传给 C++ 时平移转换为毫米。肱二头肌连接点暂随上臂，未复原屈肘滑移。仅在举臂阶段给双侧冈上肌和冈下肌施加合成激活，峰值为 0.65 和 0.4。其余采样的零接触计数不代表人体没有筋膜作用。该方法在指定姿势上求解组织响应，没有恢复肌力反馈至关节的动态求解。采样间隔不适用于判定连续运动稳定性。
+
+[肩部近景](surface.png) 和 [双侧测量](surface.csv) 是独立的显示骨配准实验。外展 0–180° 每 5° 采样一次。取绑定时距肩中心 60 mm 以内的肱骨顶点，计算到整块肩胛骨三角面的最小有符号距离。负值表示采样点位于表面内侧。该数字可能反映肩峰等处的接触，无法代替关节盂软骨间距，也不能排除采样点之间的相交。
+
+候选骨模绕绑定肘部的 Z 轴旋转一度，左右方向相反，保持骨长和肘中心。角度来自本模型的探索性试验。双侧每个角度最小距离的绝对值均值由 3.68 降至 1.17 mm，但 180° 由 +1.17 变成 −3.15 mm。没有把这个试验改动应用到默认骨架或组织采样中。模型来源同上。
