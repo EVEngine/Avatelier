@@ -90,7 +90,16 @@ AXES = np.array([[-22.71050026, 3.74707331, -23.21342650],
                  [-27.74145163, 6.47020837, -14.22977952]])
 
 
-def blade_rotation(arm, elevation, sign):
+# Relative right sternoclavicular rotation, in degrees. The two rows
+# per plane multiply t and t squared. See girdle.py for the fit and split.
+SC_COEFF = np.array([
+    [[-7.05797,-15.78553,-13.68280],[-6.08162,9.78983,-2.99165]],
+    [[-10.36487,-9.31232,-15.11138],[-5.92707,3.98471,.16077]],
+    [[-12.93424,.02261,-10.12876],[-6.96286,-4.53979,-4.16836]],
+])
+
+
+def girdle_rotation(arm, elevation, sign):
     direction = sign*arm[:, :, 0]
     plane = np.degrees(np.arctan2(direction[:, 2], abs(direction[:, 0])))
     plane = np.clip(plane, 0, 90)
@@ -106,7 +115,17 @@ def blade_rotation(arm, elevation, sign):
     t = np.minimum(t,1)+.25*np.tanh(np.maximum(t-1,0)*4)
     mirror = np.array([1,-sign,-sign])
     base = R.from_rotvec(np.outer(u*u*(3-2*u),[13,0,8*sign]), degrees=True)
-    return (R.from_rotvec(axis*mirror*t[:,None],degrees=True)*base).as_matrix()
+    blade = R.from_rotvec(axis*mirror*t[:,None],degrees=True)*base
+    coeff = np.stack([np.interp(plane, [0,35,90], v)
+                      for v in SC_COEFF.reshape(3,6).T],axis=1).reshape(-1,2,3)
+    coeff = SC_COEFF[1]+(coeff-SC_COEFF[1])*(weight*weight*(3-2*weight))[:,None,None]
+    relative = t[:,None]*(coeff[:,0]+t[:,None]*coeff[:,1])
+    # Template registration relative to the sternum. Both ends move
+    # rigidly together, including the axial roll of the clavicle.
+    entry = u*u*(3-2*u)
+    anchor = R.from_euler('YZ',np.outer(entry,[-sign*10,sign*4.5]),degrees=True)
+    collar = R.from_rotvec(relative*mirror,degrees=True)*anchor
+    return blade.as_matrix(), collar.as_matrix()
 
 
 def forearm_frames(frame, elbow, wrist, twist, sign, scale):
@@ -211,17 +230,11 @@ def skeleton(joints, pose, trans, *, legacy=False):
             m = collar
         else:
             ac = shoulder + scale*np.array([-.011*sign, .020, -.018])
-            # Small clavicular swing about SC positions the blade on the ribs.
-            deg = np.degrees(elevation)
-            u = np.minimum(deg/30, 1)
-            # Smooth SC protraction keeps the fixed-length clavicle and
-            # registered blade adjacent to the rib cage on the default rig.
-            w = np.clip((deg-30)/65, 0, 1)
-            yaw = -sign*9.8*(1-w*w*(3-2*w))*u*u*(3-2*u)
-            swing = R.from_euler('y', yaw[:,None],degrees=True).as_matrix()
-            collar = f['clavicle'+tag] = pivot(chest, joints['clavicle'+tag],
-                swing @ (chest[:,:3,:3].transpose(0,2,1) @ collar[:,:3,:3]))
-            rot = blade_rotation(arm, elevation, sign)
+            rot, sc = girdle_rotation(arm, elevation, sign)
+            # Retain the deviation of the source collar from the nominal
+            # sweep (including shrug) without adding elevation twice.
+            residual = cl @ R.from_euler('z', (sign*(.45-.15*elevation))[:,None]).as_matrix()
+            collar = f['clavicle'+tag] = pivot(chest, joints['clavicle'+tag], residual @ sc)
             m = f['scapula'+tag] = pivot(collar, ac,
                 collar[:,:3,:3].transpose(0,2,1) @ chest[:,:3,:3] @ rot)
         for index, segment, child in [(18, 'shoulder', 'elbow'), (20, 'elbow', 'wrist'),
