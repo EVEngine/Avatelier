@@ -72,20 +72,27 @@ if(BUILD_TESTING)
         -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/anatomy.obj
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/anatomy_obj.cmake)
 endif()
-target_sources(avatelier_body PRIVATE src/body/character.cpp src/body/glb.cpp)
+target_sources(avatelier_body PRIVATE src/body/character.cpp src/body/glb.cpp src/body/measure.cpp src/body/recipe.cpp)
 if(BUILD_TESTING)
     add_executable(character_tests tests/character.cpp)
     target_link_libraries(character_tests PRIVATE avatelier_body)
     add_test(NAME character COMMAND character_tests)
 endif()
-add_library(avatelier_pattern STATIC src/garment/garment.cpp src/garment/dynamics.cpp src/garment/sewing_svg.cpp)
+add_library(avatelier_pattern STATIC src/garment/garment.cpp src/garment/dynamics.cpp src/garment/sewing_svg.cpp
+    src/garment/inspect.cpp)
 target_include_directories(avatelier_pattern PUBLIC include)
 target_compile_features(avatelier_pattern PUBLIC cxx_std_20)
 target_link_libraries(avatelier_pattern PUBLIC avatelier_body)
+if(BUILD_TESTING)
+    add_executable(measure_tests tests/measure.cpp)
+    target_link_libraries(measure_tests PRIVATE avatelier_pattern)
+    add_test(NAME measure COMMAND measure_tests "${CMAKE_CURRENT_SOURCE_DIR}/data/patterns/adaptive.ava")
+endif()
 add_executable(avatelier
     apps/avatelier/main.cpp
     apps/avatelier/body.cpp
     apps/avatelier/garment.cpp
+    apps/avatelier/inspect.cpp
     apps/avatelier/mcp.cpp)
 target_compile_definitions(avatelier PRIVATE AVATELIER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(avatelier PRIVATE avatelier_pattern)
@@ -306,7 +313,7 @@ if(AVATELIER_CI)
     add_test(NAME cli_mcp COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cli_mcp.py"
         "$<TARGET_FILE:avatelier>" "${CMAKE_SOURCE_DIR}/data/patterns/vest.ava")
     foreach(required IN ITEMS body fit_example mannequin anatomy skeleton skeleton_json
-            geometry leg_fit anatomy_obj character gait garment garment_band garment_vest
+            geometry leg_fit anatomy_obj character measure gait garment garment_band garment_vest
             scapular_slide body_physics tissue hybrid_skin character_tissue shoulder_constraints
             tissue_field muscle_compression shoulder_skin body_muscles elbow_muscles motion
             motion_audit autopose gravity_tissue cli_mcp)

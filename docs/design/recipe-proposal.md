@@ -1,6 +1,6 @@
 # Recipe proposal and early fitting experiments {#recipe_proposal}
 
-Historical design. The JSON below is illustrative. See [current architecture](architecture.md) for supported inputs.
+Historical design for imported templates. The JSON below is illustrative. The current procedural recipe, named measurements and revision checks are in [architecture](architecture.md) and the `inspect` / `recipe` commands.
 
 ## Proposed recipe, not yet a parser
 

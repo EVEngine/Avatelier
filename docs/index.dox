@@ -43,6 +43,8 @@ Generate characters and simulate garments on the CPU. Use Windows Studio for edi
 - @ref avatelier::fit_upper_arm
 - @ref avatelier::mannequin
 - @ref avatelier::circumference_mm
+- @ref avatelier::measure_recipe
+- @ref avatelier::fit_measurement
 - @ref avatelier::fit_channel
 - @ref avatelier::fit_mesh_ring
 */

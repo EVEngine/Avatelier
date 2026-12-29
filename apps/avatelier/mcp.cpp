@@ -1,4 +1,6 @@
 #include "commands.hpp"
+#include "avatelier/body/recipe.hpp"
+#include "avatelier/garment/inspect.hpp"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -555,6 +557,96 @@ Var parse_studio(const std::filesystem::path &reply)
                    {"blocks", blocks}});
 }
 
+std::string read_text_file(const std::filesystem::path &path)
+{
+    std::ifstream input(path, std::ios::binary);
+    if (!input)
+        throw std::runtime_error("cannot open file");
+    std::ostringstream text;
+    text << input.rdbuf();
+    if (text.str().size() > 262144)
+        throw std::runtime_error("file exceeds 256 KiB");
+    return text.str();
+}
+
+avatelier::AuthorRecipe recipe_from_args(const Var &arguments, bool require_pattern)
+{
+    const auto fields = as_object(arguments);
+    if (!fields)
+        throw std::runtime_error("Expected an object");
+    for (const auto &field : *fields)
+        if (field.first != "preset" && field.first != "height" && field.first != "shoulder" && field.first != "chest" &&
+            field.first != "waist" && field.first != "hip" && field.first != "pattern" && field.first != "revision")
+            throw std::runtime_error("Unknown argument " + field.first);
+    avatelier::AuthorRecipe recipe;
+    if (fields->has("preset"))
+    {
+        if (!fields->get("preset").isString())
+            throw std::runtime_error("Expected a preset string");
+        recipe.preset = fields->get("preset").convert<std::string>();
+        if (recipe.preset == "male")
+            recipe.body = avatelier::male_recipe();
+        else if (recipe.preset == "female")
+            recipe.body = avatelier::female_recipe();
+        else if (recipe.preset != "neutral")
+            throw std::runtime_error("Unknown preset");
+    }
+    auto apply = [&](const char *key, double &slot) {
+        if (!fields->has(key))
+            return;
+        if (!finite_number(fields->get(key)))
+            throw std::runtime_error(std::string("Invalid number for ") + key);
+        slot = fields->get(key).convert<double>();
+    };
+    apply("height", recipe.body.dimensions.height_mm);
+    apply("shoulder", recipe.body.dimensions.shoulder_mm);
+    apply("chest", recipe.body.dimensions.chest_mm);
+    apply("waist", recipe.body.dimensions.waist_mm);
+    apply("hip", recipe.body.dimensions.hip_mm);
+    if (fields->has("revision"))
+    {
+        if (!fields->get("revision").isInteger())
+            throw std::runtime_error("Invalid integer for revision");
+        const auto revision = fields->get("revision").convert<Poco::Int64>();
+        if (revision < 1)
+            throw std::runtime_error("Invalid integer for revision");
+        recipe.revision = static_cast<std::uint64_t>(revision);
+    }
+    if (fields->has("pattern"))
+    {
+        if (!fields->get("pattern").isString())
+            throw std::runtime_error("Expected a pattern path");
+        recipe.pattern = fields->get("pattern").convert<std::string>();
+    }
+    if (require_pattern && recipe.pattern.empty())
+        throw std::runtime_error("Expected a pattern path");
+    return recipe;
+}
+
+Var inspect_payload(const Var &arguments, bool measurements_only, bool garment_only)
+{
+    const auto recipe = recipe_from_args(arguments, garment_only);
+    if (garment_only)
+        return parse_json(avatelier::outfit_json(avatelier::inspect_outfit(read_text_file(recipe.pattern), recipe, recipe.revision)));
+    auto payload = parse_json(avatelier::inspect_json(recipe));
+    if (measurements_only)
+    {
+        const auto object_value = as_object(payload);
+        return object({{"ok", true},
+                       {"revision", Poco::UInt64(recipe.revision)},
+                       {"unit", std::string("mm")},
+                       {"measurements", object_value->get("measurements")}});
+    }
+    if (!recipe.pattern.empty())
+    {
+        auto object_value = as_object(payload);
+        object_value->set("outfit", parse_json(avatelier::outfit_json(
+                                         avatelier::inspect_outfit(read_text_file(recipe.pattern), recipe, recipe.revision))));
+        return object_value;
+    }
+    return payload;
+}
+
 Array tools()
 {
     auto kimodo = parse_json(R"json({
@@ -576,7 +668,39 @@ Array tools()
             "select_female":{"type":"boolean","default":false}
         }}
     })json");
-    return array({std::move(gravity_tool), std::move(kimodo)});
+    auto inspect_tool = parse_json(R"json({
+        "name":"avatelier_inspect",
+        "description":"Read the named measurement catalog, pins and optional garment report for one body. This tool does not change a recipe.",
+        "inputSchema":{"type":"object","additionalProperties":false,"properties":{
+            "preset":{"type":"string","enum":["neutral","male","female"]},
+            "height":{"type":"number"},"shoulder":{"type":"number"},"chest":{"type":"number"},
+            "waist":{"type":"number"},"hip":{"type":"number"},
+            "pattern":{"type":"string","description":"Pattern 1 file compiled against the same body"},
+            "revision":{"type":"integer","minimum":1}
+        }}
+    })json");
+    auto measurements_tool = parse_json(R"json({
+        "name":"avatelier_measurements",
+        "description":"Return named millimetre readings with target, measured value, residual, space and definition.",
+        "inputSchema":{"type":"object","additionalProperties":false,"properties":{
+            "preset":{"type":"string","enum":["neutral","male","female"]},
+            "height":{"type":"number"},"shoulder":{"type":"number"},"chest":{"type":"number"},
+            "waist":{"type":"number"},"hip":{"type":"number"}
+        }}
+    })json");
+    auto garment_tool = parse_json(R"json({
+        "name":"avatelier_check_garment",
+        "description":"Compile a Pattern 1 file against the supplied body and return the static fit report bound to the revision.",
+        "inputSchema":{"type":"object","additionalProperties":false,"required":["pattern"],"properties":{
+            "pattern":{"type":"string"},
+            "preset":{"type":"string","enum":["neutral","male","female"]},
+            "height":{"type":"number"},"shoulder":{"type":"number"},"chest":{"type":"number"},
+            "waist":{"type":"number"},"hip":{"type":"number"},
+            "revision":{"type":"integer","minimum":1}
+        }}
+    })json");
+    return array({std::move(inspect_tool), std::move(measurements_tool), std::move(garment_tool), std::move(gravity_tool),
+                  std::move(kimodo)});
 }
 
 std::optional<std::string> handle(const std::string &line, bool &initialized, Kimodo &kimodo, const std::filesystem::path &root)
@@ -632,6 +756,12 @@ std::optional<std::string> handle(const std::string &line, bool &initialized, Ki
                         reply->set("result", tool_result(kimodo.generate(root, arguments)));
                     else if (name.convert<std::string>() == "avatelier_simulate_gravity")
                         reply->set("result", tool_result(gravity(root, arguments)));
+                    else if (name.convert<std::string>() == "avatelier_inspect")
+                        reply->set("result", tool_result(inspect_payload(arguments, false, false)));
+                    else if (name.convert<std::string>() == "avatelier_measurements")
+                        reply->set("result", tool_result(inspect_payload(arguments, true, false)));
+                    else if (name.convert<std::string>() == "avatelier_check_garment")
+                        reply->set("result", tool_result(inspect_payload(arguments, false, true)));
                     else
                         fail(-32602, "Unknown tool");
                 }

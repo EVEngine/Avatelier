@@ -1,6 +1,6 @@
 # 命令参考 · CLI {#cli_reference}
 
-从仓库根目录执行，以下假设 `avatelier` 已在 PATH 中。未安装时用[入门](zh/start.md)里的程序路径替换。顶层接受 `body`、`garment`、`mcp`。
+从仓库根目录执行，以下假设 `avatelier` 已在 PATH 中。未安装时用[入门](zh/start.md)里的程序路径替换。顶层接受 `body`、`garment`、`inspect`、`recipe`、`mcp`。
 用 `avatelier --version` 查看构建版本，未指定版本的本地构建默认返回 0.0.0。
 
 ## avatelier body
@@ -63,6 +63,24 @@ avatelier garment data/patterns/vest.ava --simulate 2 --frames > frames.jsonl
 | `--frames` | 每帧一行 JSON，必须指定模拟帧数 |
 
 `--simulate N` 接 1–1440 的整数，默认不模拟。模拟时可加 `--wind`（−10 至 10 m/s，默认 0）、`--motion`（walk、turn、spin、fast-spin、sit、raise、squat，默认静止）、`--no-self-contact`（关闭自接触）、`--legacy-bend`（旧弯曲模型）。
+
+## avatelier inspect
+
+~~~sh
+avatelier inspect
+avatelier inspect --preset female --pattern data/patterns/vest.ava
+~~~
+
+只读输出 JSON。`--recipe` 读取 schema 1 配方中的修订号、预设、五项尺寸、手臂控制和钉住项。五项尺寸与 `body` 相同。`--pattern` 按当前尺寸编译版型，并把报告绑在当前修订号上。`--revision` 若与配方不符则拒绝。`inspect` 不改配方。
+
+## avatelier recipe
+
+~~~sh
+avatelier recipe --pin height --revision 1
+avatelier recipe --fit waist 820 --revision 2
+~~~
+
+在 `inspect` 的读取选项之外，每次只接受一种写入：`--pin 测量名`、`--unpin 测量名` 或 `--fit 测量名 毫米`。写入必须带上次读到的 `--revision`。过期修订、钉住后再给同一测量新目标、或拟合后钉住值漂移超过 0.1 mm，都保持原配方。成功后修订号加一。`--write 文件` 保存更新后的配方 JSON。可写测量为 `height`、`shoulder`、`chest`、`waist`、`hip`、`upper_arm.L` 和 `upper_arm.R`。
 
 ## avatelier mcp
 

@@ -48,8 +48,18 @@ def main():
         send(process, {"jsonrpc": "2.0", "method": "notifications/initialized"})
         listed = send(process, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         tools = {tool["name"]: tool for tool in listed["result"]["tools"]}
-        assert set(tools) == {"avatelier_simulate_gravity", "avatelier_kimodo_generate"}
+        assert set(tools) == {"avatelier_inspect", "avatelier_measurements", "avatelier_check_garment",
+                              "avatelier_simulate_gravity", "avatelier_kimodo_generate"}
         assert tools["avatelier_kimodo_generate"]["inputSchema"]["required"] == ["prompt"]
+        inspect = call(process, "avatelier_inspect", {"waist": 800}, 5)
+        assert not inspect["isError"], inspect
+        catalog = {row["id"]: row for row in inspect["structuredContent"]["measurements"]}
+        assert abs(catalog["waist"]["value"] - 800) < 0.1
+        measures = call(process, "avatelier_measurements", {}, 6)
+        assert not measures["isError"] and measures["structuredContent"]["measurements"]
+        garment = call(process, "avatelier_check_garment",
+                       {"pattern": "data/patterns/vest.ava", "waist": 800}, 7)
+        assert not garment["isError"] and garment["structuredContent"]["ok"]
         assert call(process, "avatelier_kimodo_generate", {"prompt": "walk", "steps": 0}, 3)["isError"]
         for arguments in ({"action": "unknown"}, {"action": "enable", "gravity": [0, 0, 99999]},
                           {"action": "disable", "select_female": True}):
