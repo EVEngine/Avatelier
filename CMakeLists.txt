@@ -72,11 +72,14 @@ if(BUILD_TESTING)
         -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/anatomy.obj
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/anatomy_obj.cmake)
 endif()
-target_sources(avatelier_body PRIVATE src/body/character.cpp src/body/glb.cpp)
+target_sources(avatelier_body PRIVATE src/body/character.cpp src/body/glb.cpp src/body/engine.cpp)
 if(BUILD_TESTING)
     add_executable(character_tests tests/character.cpp)
     target_link_libraries(character_tests PRIVATE avatelier_body)
     add_test(NAME character COMMAND character_tests)
+    add_executable(engine_tests tests/engine.cpp)
+    target_link_libraries(engine_tests PRIVATE avatelier_body)
+    add_test(NAME engine COMMAND engine_tests)
 endif()
 add_library(avatelier_pattern STATIC src/garment/garment.cpp src/garment/dynamics.cpp src/garment/sewing_svg.cpp)
 target_include_directories(avatelier_pattern PUBLIC include)
@@ -86,6 +89,7 @@ add_executable(avatelier
     apps/avatelier/main.cpp
     apps/avatelier/body.cpp
     apps/avatelier/garment.cpp
+    apps/avatelier/engine.cpp
     apps/avatelier/mcp.cpp)
 target_compile_definitions(avatelier PRIVATE AVATELIER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(avatelier PRIVATE avatelier_pattern)
@@ -306,7 +310,7 @@ if(AVATELIER_CI)
     add_test(NAME cli_mcp COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cli_mcp.py"
         "$<TARGET_FILE:avatelier>" "${CMAKE_SOURCE_DIR}/data/patterns/vest.ava")
     foreach(required IN ITEMS body fit_example mannequin anatomy skeleton skeleton_json
-            geometry leg_fit anatomy_obj character gait garment garment_band garment_vest
+            geometry leg_fit anatomy_obj character engine gait garment garment_band garment_vest
             scapular_slide body_physics tissue hybrid_skin character_tissue shoulder_constraints
             tissue_field muscle_compression shoulder_skin body_muscles elbow_muscles motion
             motion_audit autopose gravity_tissue cli_mcp)
