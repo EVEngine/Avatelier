@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <locale>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -123,12 +124,12 @@ struct Json
     double number = 0;
     std::string string;
     std::vector<Json> array;
-    std::vector<std::pair<std::string, Json>> object;
+    std::vector<std::pair<std::string, std::unique_ptr<Json>>> object;
     const Json *find(std::string_view key) const
     {
         for (const auto &item : object)
             if (item.first == key)
-                return &item.second;
+                return item.second.get();
         return nullptr;
     }
 };
@@ -186,7 +187,7 @@ struct JsonParser
             auto key = parse_string();
             if (take() != ':')
                 throw std::invalid_argument("expected JSON colon");
-            out.object.push_back({key.string, parse()});
+            out.object.push_back({key.string, std::make_unique<Json>(parse())});
             const char ch = take();
             if (ch == '}')
                 return out;
@@ -952,14 +953,16 @@ EnginePackage read_engine_package(std::string_view directory)
     if (const auto *tapes = root.find("tapes"); tapes && tapes->kind == Json::Kind::object)
         for (const auto &[id, tape] : tapes->object)
         {
+            if (!tape)
+                throw std::invalid_argument("tape must be an object");
             EngineTape item;
             item.id = id;
-            item.kind = require_string(tape, "kind");
+            item.kind = require_string(*tape, "kind");
             if (item.kind == "slice")
-                item.joint = require_string(tape, "joint");
+                item.joint = require_string(*tape, "joint");
             else if (item.kind == "ring")
             {
-                const auto *vertices = tape.find("vertices");
+                const auto *vertices = tape->find("vertices");
                 if (!vertices || vertices->kind != Json::Kind::array || vertices->array.size() < 3)
                     throw std::invalid_argument("ring tape needs at least three vertices");
                 for (const auto &vertex : vertices->array)
