@@ -1,4 +1,5 @@
 #pragma once
+#include <Poco/JSON/Array.h>
 #include <memory>
 #include <atomic>
 #include <future>
@@ -257,6 +258,75 @@ public:
           e.replace(studio_motion::read(path));return int(e.base.size());
         }
         case 15: e.watch(false);editingMotion=false;skinContact.cut();gravity.invalidate();ik.solve(true);updateIK();return 1;
+        // Operations 22-25 bridge the Studio inbox to the UI thread.
+        case 22: {
+          if(gravity.pending.empty() || !gravity.response.empty())return 0;
+          const auto &cmd=gravity.command;
+          if(cmd=="get_character"){
+            Poco::JSON::Object character;
+            character.set("female",pose.female).set("heightCm",val[1]);
+            Poco::JSON::Array::Ptr matrices=new Poco::JSON::Array;
+            for(auto &matrix:pose.palette){
+              Poco::JSON::Array::Ptr values=new Poco::JSON::Array;
+              for(int i=0;i<16;++i)values->add(glm::value_ptr(matrix)[i]);
+              matrices->add(values);
+            }
+            character.set("skinMatricesColumnMajor",matrices);
+            std::ostringstream out;
+            character.stringify(out);
+            gravity.response=out.str();
+            return 0;
+          }
+          if(cmd=="capture_viewport" || cmd=="export_motion"){
+            gravity.response="error Studio file operation failed";
+            fs::path file;
+            if(cmd=="capture_viewport"){
+              file=fs::absolute(root/("viewport-"+gravity.pending+".png"));
+              if(!gfx->saveFramePng(file.string()))return 0;
+            }else{
+              if(!editingMotion){gravity.response="error Open the motion tab first";return 0;}
+              e.save(root);
+              file=fs::absolute(e.lastExport);
+            }
+            Poco::JSON::Object result;
+            auto path=file.u8string();
+            result.set(cmd=="export_motion"?"csv":"png",std::string(path.begin(),path.end()));
+            std::ostringstream out;
+            result.stringify(out);
+            gravity.response=out.str();
+            return cmd=="export_motion"?7:0;
+          }
+          if(cmd=="load"){
+            if(a){gravity.response="error Export edits and finish generation before loading";return 0;}
+            gravity.response="error Cannot read Kimodo clip";
+            auto dir=fs::absolute(root).lexically_normal();
+            if(dir.filename().empty())dir=dir.parent_path();
+            auto clip=dir.parent_path()/"mcp-results"/("kimodo-"+std::to_string(gravity.argument));
+            if(fs::is_symlink(clip)||fs::is_symlink(clip/"motion.csv")||!fs::is_regular_file(clip/"motion.npz"))return 0;
+            e.replace(studio_motion::read(clip/"motion.csv"));
+            gravity.response.clear();
+            return 1;
+          }
+          const std::array<std::string,5> actions={"play","pause","seek","loop_on","loop_off"};
+          for(int i=0;i<5;++i)if(cmd==actions[i]){
+            if(!editingMotion || (cmd=="seek" && (gravity.argument<0 || gravity.argument>=int(e.base.size())))){
+              gravity.response="error Open motion tab and use a valid frame";
+              return 0;
+            }
+            return i+2;
+          }
+          return 0;
+        }
+        case 23: return gravity.argument;
+        case 24: return int(e.base.size());
+        case 25: {
+          Poco::JSON::Object state;
+          state.set("frames",int(e.base.size())).set("frame",a).set("playing",bool(b&1)).set("loop",bool(b&2));
+          std::ostringstream out;
+          state.stringify(out);
+          gravity.response=out.str();
+          return 1;
+        }
         case 20: e.typing=e.selectText=a!=0;return 1;
         case 21: return e.nextKey();
         case 16: return int(std::round(e.base.at(b).at(a)+e.offset(a,b)));

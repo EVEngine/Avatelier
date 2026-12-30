@@ -1,3 +1,4 @@
+#include "tool_schema.hpp"
 #pragma once
 #include "native.hpp"
 #include <json.hpp>
@@ -67,16 +68,7 @@ int serveMcp(Load load, const std::string &gpu, const unsigned &subgroup,
     namespace fs = std::filesystem;
     std::unique_ptr<FILE, decltype(&std::fclose)> wire(mcp::protocolStream(), &std::fclose);
     if (!wire) throw std::runtime_error("Cannot reserve MCP output");
-    auto tool = Json::parse(R"json({
-        "name":"avatelier_kimodo_generate",
-        "description":"Generate a 30 fps SOMA motion clip from a text prompt using EVEngine Vulkan. Returns local NPZ and retargeted CSV paths. First call loads the model.",
-        "inputSchema":{"type":"object","additionalProperties":false,"required":["prompt"],"properties":{
-            "prompt":{"type":"string","minLength":1,"description":"Motion description, preferably in English"},
-            "frames":{"type":"integer","minimum":2,"maximum":4948},
-            "steps":{"type":"integer","minimum":2,"maximum":1000},
-            "seed":{"type":"integer","minimum":0,"maximum":4294967295}
-        }}
-    })json");
+    auto tool = Json::parse(toolSchema);
     auto &properties = tool["inputSchema"]["properties"];
     properties["frames"]["default"] = frames;
     properties["steps"]["default"] = steps;
@@ -89,7 +81,7 @@ int serveMcp(Load load, const std::string &gpu, const unsigned &subgroup,
         for (auto it=args.begin(); it!=args.end(); ++it)
             if (!properties.count(it.key())) throw std::invalid_argument("Unknown argument " + it.key());
         auto prompt = args.at("prompt").get<std::string>();
-        if (prompt.find_first_not_of(" \r\n\t") == std::string::npos || prompt.find('\0') != std::string::npos)
+        if (prompt.size()>8192 || prompt.find_first_not_of(" \r\n\t") == std::string::npos || prompt.find('\0') != std::string::npos)
             throw std::invalid_argument("Provide a nonempty motion prompt");
         int f = mcp::number(args,"frames",frames,2,4948);
         int n = mcp::number(args,"steps",steps,2,1000);
@@ -108,7 +100,10 @@ int serveMcp(Load load, const std::string &gpu, const unsigned &subgroup,
         do {
             clip = dir / ("kimodo-" + std::to_string(index++));
         } while (!fs::create_directory(clip));
-        motion.save(clip / "motion");
+        // Studio discovers clips by their CSV. Publish it only after both files close.
+        motion.save(clip / "pending");
+        fs::rename(clip / "pending.npz", clip / "motion.npz");
+        fs::rename(clip / "pending.csv", clip / "motion.csv");
         auto ms = [](auto dt) { return std::chrono::duration<double,std::milli>(dt).count(); };
         return {{"npz",mcp::pathString(clip/"motion.npz")},{"csv",mcp::pathString(clip/"motion.csv")},
                 {"frames",f},{"fps",30},{"steps",n},{"seed",s},{"gpu",gpu},{"backend","EVEngine Vulkan"},
@@ -140,9 +135,16 @@ int serveMcp(Load load, const std::string &gpu, const unsigned &subgroup,
                     initialized=true;
                 } else if (method=="ping") reply["result"]=Json::object();
                 else if (!initialized) error(-32002,"Initialize first");
+                else if (method=="avatelier/warmup") {
+                    try {
+                        auto &model=load();
+                        loaded=true;
+                        reply["result"]={{"gpu",gpu},{"residentBytes",model.residentBytes()}};
+                    } catch (const std::exception &e) { error(-32000,e.what()); }
+                }
                 else if (method=="tools/list") reply["result"]={{"tools",Json::array({tool})}};
                 else if (method=="tools/call") {
-                    if (params.value("name","")!=tool.at("name")) error(-32602,"Unknown tool");
+                    if (params.value("name","")!=tool.at("name").get<std::string>()) error(-32602,"Unknown tool");
                     else {
                         try { reply["result"]=mcp::content(generate(params.value("arguments",Json::object()))); }
                         catch (const std::exception &e) { reply["result"]=mcp::content(std::string(e.what()),true); }
