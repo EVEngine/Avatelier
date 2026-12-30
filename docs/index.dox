@@ -30,6 +30,7 @@ Generate characters and simulate garments on the CPU. Use Windows Studio for edi
 
 @section development 开发与研究 · Development
 - @ref architecture
+- @ref body_engines
 - @ref testing
 - @ref research_index
 - @ref roadmap
@@ -45,6 +46,7 @@ Generate characters and simulate garments on the CPU. Use Windows Studio for edi
 - @ref avatelier::circumference_mm
 - @ref avatelier::measure_recipe
 - @ref avatelier::fit_measurement
+- @ref avatelier::load_engine_surface
 - @ref avatelier::fit_channel
 - @ref avatelier::fit_mesh_ring
 */

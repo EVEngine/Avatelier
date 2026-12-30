@@ -10,6 +10,7 @@ int usage()
                  "  avatelier garment pattern.ava|- [garment flags]\n"
                  "  avatelier inspect [recipe flags]\n"
                  "  avatelier recipe [recipe flags]\n"
+                 "  avatelier engine list|inspect|export [engine flags]\n"
                  "  avatelier mcp\n";
     return 2;
 }
@@ -33,6 +34,8 @@ int main(int argc, char **argv)
         return run_inspect(argc - 1, argv + 1);
     if (command == "recipe")
         return run_recipe(argc - 1, argv + 1);
+    if (command == "engine")
+        return run_engine(argc - 1, argv + 1);
     if (command == "mcp")
         return run_mcp();
     return usage();

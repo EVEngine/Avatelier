@@ -8,7 +8,7 @@ Avatelier 是面向角色和服装设计的 C++20 工具集。你可以从五项
 
 | 任务 | CLI | Studio | MCP |
 | --- | --- | --- | --- |
-| 人体与解剖层 | `avatelier body` 导出 OBJ、GLB、骨架 JSON；`inspect` 回读命名测量 | 调整体型、五官、姿势，查看分层 | `avatelier_inspect`、`avatelier_measurements` |
+| 人体与解剖层 | `avatelier body` 导出 OBJ、GLB、骨架 JSON；`inspect` 回读命名测量；`engine` 检查可选本地人体包 | 调整体型、五官、姿势，查看分层 | `avatelier_inspect`、`avatelier_measurements` |
 | 服装 | `avatelier garment` 编译、检查、模拟 | 试穿、绘制贴图 | `avatelier_check_garment` |
 | 实时重力 | 通过 `avatelier mcp` 连接 | 当前窗口的皮肤视图 | `avatelier_simulate_gravity` |
 | 文本生成动作 | 独立程序 `avatelier_kimodo` | 生成、导入、编辑与导出动作 CSV | `avatelier_kimodo_generate` |
@@ -33,7 +33,7 @@ Visual Studio 生成器使用 `build/core/Release/avatelier.exe`。OBJ 重定向
 - [Studio 操作](docs/guide/studio.md) · [资源准备](docs/guide/assets.md) · [HairDeck](src/hair/README.md)
 - [MCP 接入](docs/guide/mcp.md) · [故障排查](docs/guide/troubleshooting.md)
 - [构建与 CI](docs/design/dev/build.md) · [Build and CI](docs/design/en/build.md) · [测试](docs/dev/testing.md) · [发布](docs/design/dev/release.md)
-- [人体运行时](docs/design/body.md) · [皮肤、筋膜与肌肉骨骼](docs/design/skin-tissue.md) · [研究索引](docs/design/studies/index.md) · [路线图](docs/roadmap.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
+- [人体运行时](docs/design/body.md) · [可选人体引擎](docs/design/body-engines.md) · [皮肤、筋膜与肌肉骨骼](docs/design/skin-tissue.md) · [研究索引](docs/design/studies/index.md) · [路线图](docs/roadmap.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
 
 ## C++ API 参考
 

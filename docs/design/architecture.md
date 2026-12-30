@@ -2,11 +2,11 @@
 
 ## 输入和进程边界
 
-`apps/avatelier/main.cpp` 分派 `body`、`garment`、`inspect`、`recipe` 和 `mcp`。`body` 和 `garment` 每次调用独立解析输入。`inspect` 回读命名测量和可选版型报告。`recipe` 用修订号提交钉住和拟合。Studio 持有窗口内的编辑状态。`mcp` 是常驻的逐行 JSON-RPC 服务。早期导入模板见[配方提案](recipe-proposal.md)。
+`apps/avatelier/main.cpp` 分派 `body`、`garment`、`inspect`、`recipe`、`engine` 和 `mcp`。`body` 和 `garment` 每次调用独立解析输入。`inspect` 回读命名测量和可选版型报告。`recipe` 用修订号提交钉住和拟合。`engine` 读取自建人体或用户本机的可选人体包。Studio 持有窗口内的编辑状态。`mcp` 是常驻的逐行 JSON-RPC 服务。调用者需要自行保留参数、版型和输出文件。[统一配方与修订号](recipe-proposal.md)仍是设计提案。
 
 | 模块 | 输入与职责 | 输出和消费者 |
 | --- | --- | --- |
-| `src/body` | 从尺寸和 BodyRecipe 生成量体代理或连续角色 | 测量环、骨架、解剖几何、蒙皮表面 |
+| `src/body` | 从尺寸和 BodyRecipe 生成量体代理或连续角色；可选引擎加载本地包并发布绑定快照 | 测量环、骨架、解剖几何、蒙皮表面 |
 | `src/pose` | 用 MotionRig 处理姿态请求、关节和接触约束 | 姿势及动作通道，见[动作](motion.md) |
 | `src/garment` | 解析 .ava，按尺寸求值、离散裁片、建立缝合约束 | 诊断、网格、缝制图和模拟帧 |
 | `apps/studio` | 加载打包模型、编辑角色与服装、驱动实时求解 | 显示网格、本地配置与贴图 |

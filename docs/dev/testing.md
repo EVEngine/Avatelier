@@ -19,7 +19,7 @@ python3 tools/check_docs.py --site build/docs/html
 
 若配置时找到 GLM 头文件，还会注册 body_physics 测试。可在配置时追加 `-DAVATELIER_GLM_INCLUDE=/path/to/include`（该目录下应存在 glm/glm.hpp），用 `ctest --test-dir build/core -N` 核对实际测试集合。
 
-- CTest 按目标检查人体、解剖几何、姿势和版型。`measure` 覆盖命名目录、钉住、过期修订和版型重检。用 `ctest --test-dir build/core -C Release -R 'mannequin|skeleton|garment|measure' --output-on-failure` 缩小范围。提交前运行完整套件。
+- CTest 按目标检查人体、解剖几何、姿势和版型。`measure` 覆盖命名目录、钉住、过期修订和版型重检。`engine` 用合成包检查缺包、摘要和拓扑，不下载第三方网格。用 `ctest --test-dir build/core -C Release -R 'mannequin|skeleton|garment|measure|engine' --output-on-failure` 缩小范围。提交前运行完整套件。
 - 静态脚本核对 Markdown 本地链接、双语页面、CLI 选项和研究索引。传入 --exe 后，从[流程页](../guide/workflow.md)和[进阶导出](../reference/character.md)提取命令，在临时目录确认 OBJ、GLB、骨架、版型和模拟记录。脚本不执行 shell 代码。
 - cli_regression.py 对比省略参数和显式默认值的导出结果，并用临时目录模拟新版和旧版 Studio 的重力请求与回复。
 - MCP 默认测试覆盖握手、工具列表与无效参数。附加 --studio 会更改运行中的工作台状态，--kimodo 会实际推理并写文件。仅在具备相应资源的测试环境执行。

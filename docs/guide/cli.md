@@ -1,6 +1,6 @@
 # 命令参考 · CLI {#cli_reference}
 
-从仓库根目录执行，以下假设 `avatelier` 已在 PATH 中。未安装时用[入门](zh/start.md)里的程序路径替换。顶层接受 `body`、`garment`、`inspect`、`recipe`、`mcp`。
+从仓库根目录执行，以下假设 `avatelier` 已在 PATH 中。未安装时用[入门](zh/start.md)里的程序路径替换。顶层接受 `body`、`garment`、`inspect`、`recipe`、`engine`、`mcp`。
 用 `avatelier --version` 查看构建版本，未指定版本的本地构建默认返回 0.0.0。
 
 ## avatelier body
@@ -81,6 +81,17 @@ avatelier recipe --fit waist 820 --revision 2
 ~~~
 
 在 `inspect` 的读取选项之外，每次只接受一种写入：`--pin 测量名`、`--unpin 测量名` 或 `--fit 测量名 毫米`。写入必须带上次读到的 `--revision`。过期修订、钉住后再给同一测量新目标、或拟合后钉住值漂移超过 0.1 mm，都保持原配方。成功后修订号加一。`--write 文件` 保存更新后的配方 JSON。可写测量为 `height`、`shoulder`、`chest`、`waist`、`hip`、`upper_arm.L` 和 `upper_arm.R`。
+
+## avatelier engine
+
+~~~sh
+avatelier engine list
+avatelier engine inspect
+avatelier engine inspect --engine momentum --package /path/to/package
+avatelier engine export --engine metahuman --package /path/to/package --glb imported.glb
+~~~
+
+`list` 列出已登记引擎。`inspect` 默认读取自建人体。`momentum` 和 `metahuman` 必须提供 `--package`，目录内含清单和绑定 GLB，见[可选人体引擎](../design/body-engines.md)。`export` 需要 `--glb`。缺包、摘要不符或拓扑不符时返回 2。本命令不下载模型。
 
 ## avatelier mcp
 
