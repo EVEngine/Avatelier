@@ -1,9 +1,6 @@
 if(NOT AVATELIER_WITH_EVENGINE)
     message(FATAL_ERROR "The workbench requires AVATELIER_WITH_EVENGINE=ON")
 endif()
-if(NOT WIN32)
-    message(FATAL_ERROR "The character workbench host is built on Windows")
-endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(AVATELIER_STUDIO_INPUT "${CMAKE_SOURCE_DIR}/data/body" CACHE PATH
@@ -55,7 +52,6 @@ ExternalProject_Add(avatelier_studio_host
         -DEVENGINE_BUILD_HOST:BOOL=ON
         -DEVENGINE_MODULE_font:BOOL=ON
         -DEVENGINE_MODULE_tensor:BOOL=ON
-        -DCMAKE_SUPPRESS_REGENERATION:BOOL=ON
         "-DCMAKE_PROJECT_EVEngine_INCLUDE:FILEPATH=${CMAKE_SOURCE_DIR}/cmake/StudioRuntime.cmake"
         "-DAVATELIER_STUDIO_LIBDIR:PATH=${CMAKE_BINARY_DIR}"
     BUILD_COMMAND "${CMAKE_COMMAND}" --build "${studio_engine}" --config "$<CONFIG>" --target eve
@@ -95,7 +91,7 @@ add_custom_target(studio
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${nedo_bin}" "${studio_dir}/patterns/nedo.bin"
     ${pattern_copies}
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${studio_engine}/src/engine/$<CONFIG>/studio.exe" "${studio_dir}/studio.exe"
+            "${studio_engine}/bin/$<CONFIG>/studio${CMAKE_EXECUTABLE_SUFFIX}" "${studio_dir}/studio${CMAKE_EXECUTABLE_SUFFIX}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${CMAKE_SOURCE_DIR}/third_party/EVEngine/src/scripts/load.nut" "${studio_dir}/load.nut"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different

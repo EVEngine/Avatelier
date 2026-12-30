@@ -3,7 +3,7 @@
 #include <stdexcept>
 
 namespace eve {
-Mesh *AtelierStudio::paintMesh() { return canvas.mesh; }
+graphics::Mesh *AtelierStudio::paintMesh() { return canvas.mesh; }
 
 int AtelierStudio::solverFrame() { return sim ? sim->frame : 0; }
 
@@ -68,7 +68,7 @@ void AtelierStudio::prepareBoard(int id, GarmentPaint &canvas, avatelier::Studio
     canvas.path = root / (std::string(test ? "test-" : "") + names[id] + ".png");
 }
 
-Mesh *AtelierStudio::solvePattern(int id) {
+graphics::Mesh *AtelierStudio::solvePattern(int id) {
     if (id == activePattern)
         return canvas.mesh;
     auto *backend = dynamic_cast<graphics::vulkan::Graphics *>(gfx);
@@ -91,7 +91,7 @@ avatelier::RenderDevice AtelierStudio::renderDevice() {
     return device;
 }
 
-Mesh *AtelierStudio::showPattern(int id) {
+graphics::Mesh *AtelierStudio::showPattern(int id) {
     std::swap(canvas, boards[id]);
     activePattern = id;
     opening = 2;

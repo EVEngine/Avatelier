@@ -38,8 +38,8 @@ def check_studio(exe, folder):
 
         assert status()["isError"]
         with ThreadPoolExecutor(max_workers=1) as pool:
-            for host in ("studio.exe", "eve.exe"):
-                marker = folder / host
+            for host in ("studio", "eve"):
+                marker = folder / (host + ".exe" if os.name == "nt" else host)
                 marker.touch()
                 result = pool.submit(status)
                 request = folder / "gravity.request"

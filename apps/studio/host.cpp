@@ -1,6 +1,18 @@
 #include "atelier_studio.hpp"
+#include "graphics/AmbientOcclusion.h"
 
 namespace eve {
+
+void AtelierStudio::surfaceQuality(graphics::Renderable3D *figure, bool high) {
+  if (high && !skinShader) {
+    static const std::vector<uint32_t> fragment =
+#include "studio_skin.inc"
+    ;
+    skinShader = gfx->newMeshShaderFromSpv({}, fragment);
+  }
+  figure->setShader(high ? skinShader : nullptr);
+  gfx->pipelineAmbientOcclusion()->setMode(high ? "gtao" : "ssao");
+}
 
 Module_IMPL(AtelierStudio, new AtelierStudio());
 void AtelierStudio::expose(ssq::Table &table) {
@@ -11,6 +23,7 @@ void AtelierStudio::expose(ssq::Class &cls) {
   cls.addFunc("motion",&AtelierStudio::motion);
   cls.addFunc("motionTitle",&AtelierStudio::motionTitle);
   cls.addFunc("hairMesh",&AtelierStudio::hairMesh);
+  cls.addFunc("surfaceQuality",&AtelierStudio::surfaceQuality);
   cls.addFunc("hairShader",&AtelierStudio::hairShader);
   cls.addFunc("fiberVisible",&AtelierStudio::fiberVisible);
   cls.addFunc("hairReady",&AtelierStudio::hairReady);

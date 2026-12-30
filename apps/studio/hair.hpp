@@ -6,12 +6,10 @@
 #include <fstream>
 #include <glm/glm.hpp>
 #include <vector>
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
+#include "desktop.hpp"
+#include <memory>
+#include <Poco/Exception.h>
+#include <Poco/Process.h>
 
 namespace eve {
 // Recipe IDs 0..3 remain procedural, 4..7 are bundled, 8+seed refers
@@ -23,13 +21,7 @@ struct StudioHair {
   std::vector<std::array<float,2>> flow;
   std::vector<uint32_t> indices;
   int loaded = 0, pending = 0;
-#ifdef _WIN32
-  HANDLE process = nullptr;
-  ~StudioHair() {
-    if (process)
-      CloseHandle(process);
-  }
-#endif
+  std::unique_ptr<Poco::ProcessHandle> process;
   Path file(int id) const {
     constexpr const char *names[] = {"round-bob", "feather-cut",
                                      "long-straight", "soft-waves"};
@@ -46,9 +38,9 @@ struct StudioHair {
          !ec && it != end; it.increment(ec)) {
       auto path = it->path();
       if (path.extension() != ".glb") continue;
-      const auto name = path.stem().wstring();
+      const auto name = path.stem().string();
       if (name.empty() || name.size() > 9 ||
-          name.find_first_not_of(L"0123456789") != std::wstring::npos)
+          name.find_first_not_of("0123456789") != std::string::npos)
         continue;
       auto modified = it->last_write_time(ec);
       if (!ec && modified > newest) {
@@ -114,15 +106,13 @@ struct StudioHair {
     return true;
   }
   int generate() {
-#ifdef _WIN32
     if (process)
       return 0;
     auto runtime = root / "hairdeck";
-    auto exe = runtime / "avatelier_hairdeck.exe", models = runtime / "models";
+    auto exe = avatelier::desktop::worker(runtime, "avatelier_hairdeck"), models = runtime / "models";
     std::error_code ec;
     if (!std::filesystem::exists(exe, ec))
-      exe = root.parent_path() /
-            "hairdeck/src/hair/Release/avatelier_hairdeck.exe";
+      exe = avatelier::desktop::worker(root.parent_path() / "hairdeck/src/hair", "avatelier_hairdeck");
     if (!std::filesystem::exists(models, ec)) {
       for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
         auto candidate = dir / "data/hair/hairdeck";
@@ -149,37 +139,28 @@ struct StudioHair {
       ++seed;
     if (ec)
       return -1;
-    auto cmd = L"\"" + exe.wstring() + L"\" \"" + models.wstring() +
-               L"\" generate \"" + file(seed + 8).wstring() + L"\" 50 " +
-               std::to_wstring(seed);
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+    try {
+      Poco::Process::Args args{models.string(), "generate", file(seed + 8).string(),
+                               "50", std::to_string(seed)};
+      process = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(exe.string(), args));
+    } catch (const Poco::Exception&) {
       return -1;
-    CloseHandle(pi.hThread);
-    process = pi.hProcess;
+    }
     pending = seed + 8;
     return 0;
-#else
-    return -2;
-#endif
   }
   int poll() {
-#ifdef _WIN32
-    if (process) {
-      if (WaitForSingleObject(process, 0) == WAIT_TIMEOUT)
-        return 0;
-      DWORD status = 1;
-      GetExitCodeProcess(process, &status);
-      CloseHandle(process);
-      process = nullptr;
-      if (status == 0 && load(pending))
-        return pending;
+    if (!process) return -1;
+    int status;
+    try {
+      status = process->tryWait();
+    } catch (const Poco::Exception&) {
+      process.reset();
+      return -1;
     }
-#endif
-    return -1;
+    if (status == -1) return 0;
+    process.reset();
+    return status == 0 && load(pending) ? pending : -1;
   }
 };
 } // namespace eve

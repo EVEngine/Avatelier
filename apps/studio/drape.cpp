@@ -6,7 +6,7 @@
 
 namespace avatelier {
 namespace {
-#include "outfit.hpp"
+#include "live/outfit.hpp"
 #include "quad_surface.hpp"
 
 GraphEdges graph(const Garment& g){

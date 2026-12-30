@@ -1,4 +1,5 @@
 #pragma once
+#include "../desktop_paths.hpp"
 #include "avatelier/pose/smpl_vulkan.hpp"
 #include <filesystem>
 #include <glm/gtc/quaternion.hpp>
@@ -88,7 +89,7 @@ struct StudioIK : avatelier::BodyRig
             model = path;
         else
         {
-            for (auto dir = std::filesystem::current_path(); !dir.empty(); dir = dir.parent_path())
+            for (auto dir = avatelier::desktop::executableDirectory(); !dir.empty(); dir = dir.parent_path())
             {
                 auto candidate = dir / "data/pose/smplik/trial.onnx";
                 if (std::filesystem::is_regular_file(candidate))
