@@ -35,7 +35,8 @@ ctest --test-dir build/core -C Release -R "^api_example$" -V
 
 /** @defgroup measurements 量体与角色 · Body and character
  * Link avatelier_body. Start with @ref avatelier::BodyRecipe and @ref avatelier::evaluate_body.
- * Measure a closed ring with @ref avatelier::circumference_mm or fit one control with @ref avatelier::fit_channel.
+ * Measure a closed ring with @ref avatelier::circumference_mm, read the named catalog with @ref avatelier::measure_recipe,
+ * or fit one pinned control with @ref avatelier::fit_measurement.
  * Use @ref avatelier::build_character and @ref avatelier::write_glb for skinned exports.
  * Optional Momentum and MetaHuman packages load through @ref avatelier::load_engine_surface.
  */
