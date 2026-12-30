@@ -1,6 +1,6 @@
 # 命令参考 · CLI {#cli_reference}
 
-从仓库根目录执行，以下假设 `avatelier` 已在 PATH 中。未安装时用[入门](zh/start.md)里的程序路径替换。顶层接受 `body`、`garment`、`mcp`。
+从仓库根目录执行，以下假设 `avatelier` 已在 PATH 中。未安装时用[入门](zh/start.md)里的程序路径替换。顶层接受 `body`、`garment`、`engine`、`mcp`。
 用 `avatelier --version` 查看构建版本，未指定版本的本地构建默认返回 0.0.0。
 
 ## avatelier body
@@ -63,6 +63,17 @@ avatelier garment data/patterns/vest.ava --simulate 2 --frames > frames.jsonl
 | `--frames` | 每帧一行 JSON，必须指定模拟帧数 |
 
 `--simulate N` 接 1–1440 的整数，默认不模拟。模拟时可加 `--wind`（−10 至 10 m/s，默认 0）、`--motion`（walk、turn、spin、fast-spin、sit、raise、squat，默认静止）、`--no-self-contact`（关闭自接触）、`--legacy-bend`（旧弯曲模型）。
+
+## avatelier engine
+
+~~~sh
+avatelier engine list
+avatelier engine inspect
+avatelier engine inspect --engine momentum --package /path/to/package
+avatelier engine export --engine metahuman --package /path/to/package --glb imported.glb
+~~~
+
+`list` 列出已登记引擎。`inspect` 默认读取自建人体。`momentum` 和 `metahuman` 必须提供 `--package`，目录内含清单和绑定 GLB，见[可选人体引擎](../design/body-engines.md)。`export` 需要 `--glb`。缺包、摘要不符或拓扑不符时返回 2。本命令不下载模型。
 
 ## avatelier mcp
 
